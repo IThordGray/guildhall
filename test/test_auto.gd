@@ -417,6 +417,46 @@ func test_averaged_reputation_comes_within_a_quarter_of_playing_the_same_twelve_
 		assert_between(ratio, 0.75, 1.25, scenario + ": reputation")
 
 
+# The guild's gold, quests done and reputation, as [gold, quests, reputation].
+func _gold_quests_reputation() -> Vector3:
+	return Vector3(_dispatch.gold.amount, _quests_done(), _dispatch.reputation)
+
+
+func test_averaged_two_bold_parties_track_playing_with_chunks_half_or_twice_as_long() -> void:
+	# The scenario whose parties grow fastest, so the most sensitive to when level-ups apply. Played and
+	# averaged as `_twelve_hours` takes them, the averaged part settled in chunks of at most each
+	# length.
+	var scenario := "two Bold parties, guild E"
+	var starts: Array[int] = [1_000, 100_003, 200_017]
+	var played := Vector3()
+	# What playing hours 12 to 15 brought, by start.
+	var last_three := {}
+	for start: int in starts:
+		var guild_rank := _scenario(scenario, start)
+		var board := _new_board(start, guild_rank)
+		var at: Array[Vector3] = []
+		for hours: int in [3, 6, 9, 12, 15]:
+			Auto.checkpoint(_dispatch, board, start + hours * 3_600, PackedInt64Array(), PackedInt64Array(), PackedInt64Array(), PackedInt64Array(), guild_rank)
+			at.append(_gold_quests_reputation())
+		played += at[3]
+		last_three[start] = at[4] - at[3]
+	assert_gt(played.y, 200.0)
+	for chunk_seconds: int in [Auto.LEVEL_UP_SECONDS / 2, Auto.LEVEL_UP_SECONDS, Auto.LEVEL_UP_SECONDS * 2]:
+		var averaged := Vector3()
+		for start: int in starts:
+			var guild_rank := _scenario(scenario, start)
+			var board := _new_board(start, guild_rank)
+			var end := start + 15 * 3_600
+			Auto._settle(_dispatch, board, end - Auto.REPLAY_SECONDS, PackedInt64Array(), PackedInt64Array(), PackedInt64Array(), PackedInt64Array(), guild_rank, true, chunk_seconds)
+			Auto.checkpoint(_dispatch, board, end, PackedInt64Array(), PackedInt64Array(), PackedInt64Array(), PackedInt64Array(), guild_rank)
+			averaged += _gold_quests_reputation() - last_three[start]
+		var ratio := averaged / played
+		gut.p("chunks of %d s: gold %.2f, quests %.2f, reputation %.2f of playing (%s against %s)" % [chunk_seconds, ratio.x, ratio.y, ratio.z, averaged, played])
+		assert_between(ratio.x, 0.75, 1.25, "%d s: gold" % chunk_seconds)
+		assert_between(ratio.y, 0.75, 1.25, "%d s: quests" % chunk_seconds)
+		assert_between(ratio.z, 0.75, 1.25, "%d s: reputation" % chunk_seconds)
+
+
 func test_a_long_absence_pays_an_auto_party_the_expected_gold_xp_and_tries_of_the_quests_the_board_offers_it() -> void:
 	# Ilse and Maren on Safe take only the town well (shown 85–95): 3 seconds, a true 95%, 5 gold, 5 XP
 	# shared (2 each on a success, 1 on a failure). With Spirit 12 and Luck 4 a member can expect
