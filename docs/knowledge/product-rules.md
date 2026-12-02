@@ -11,7 +11,7 @@ it merges. Screens and wording live in the code.
 - Progress runs on wall-clock time, open or closed. Up to 3 hours away gives the same result as
   watching. A longer absence settles everything before its last 3 hours at once: parties out come
   home, each Auto party earns the expected gold, XP, reputation, tries and loot of the quests the board would
-  offer it and its mode takes (loot that finds the stash full sells as a return does), everyone
+  offer it and its mode takes (loot is sold by the Storeroom's rules or a full stash, as a return's is), everyone
   ends that part home and healed, and the board is drawn fresh from saved state. Level-ups apply
   inside that part as it goes, chunk by chunk, each party choosing again with its new stats, so
   the averages keep tracking what watching would give.
@@ -103,6 +103,13 @@ it merges. Screens and wording live in the code.
   from the moment its tier was reached.
 - A Storeroom adds 6, 12, then 20 to the stash by tier, a Quest hall 1, 2, then 2 board slots;
   each extra slot exists from the moment its tier was reached. Extending to the upper floor needs rank D.
+- Tapping a finished Storeroom opens its screen: its tier, the stash's fill and the rules for
+  arriving loot (Standard Keep | Sell, Fine Keep | Sell, Keep upgrades on/off; Legendary is always
+  kept). An item is an upgrade when its bonuses add up to more than what at least one adventurer
+  wears in its slot, an empty slot counting 0. The defaults keep everything; without a finished
+  Storeroom the rules don't apply. Rules change without a confirm card and are saved. The screen's
+  Upgrade shows exactly when the room's upgrade icon does, and it shows what was sold since it was
+  last opened.
 
 ## Goals
 
@@ -176,7 +183,8 @@ it merges. Screens and wording live in the code.
   loot) applies at its return, once, and its members are free for new quests. Loot that finds the stash full never
   waits: of the stash and the new item, the lowest quality (Standard < Fine < Legendary) is sold
   at its Armory price, a tie selling the new item, and the guild counts the items sold so and their
-  gold. Every level-up an adventurer's XP is enough for applies by itself whenever XP is added
+  gold. Before that, an item the Storeroom's rules sell (unless Keep upgrades
+  is on and it is an upgrade) is sold at once at its Armory price and counted the same way. Every level-up an adventurer's XP is enough for applies by itself whenever XP is added
   (returns, training, Auto, the averaged part, old saves at the next check); nobody presses
   Level up. Needs you lists only deaths not yet seen; the Quests tab counts its rows.
 - Any stash item sells from the Armory, by quality: Standard 3, Fine 15, Legendary 60 gold. Worn
