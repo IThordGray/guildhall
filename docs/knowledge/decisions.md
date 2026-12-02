@@ -18,8 +18,13 @@ Elsewhere: what must stay true → `product-rules.md` · rejected for good → `
 Each milestone is the thinnest slice that makes the core loop more complete, is played locally in
 the browser, then ends deployed. Later milestones get a `/to-spec` when they start.
 
-- **Next:** to plan with the human (the next-batch page's later items: rank C's wing and tier 4,
-  floors 4–6, the Notice board, renting rooms).
+- **Core: you run the guild, rooms run the chores.** A chore the player repeats gets handed off,
+  usually to a room they already build (Auto after 10 sends by hand is the pattern). The player
+  works on buildings, rules and orders, not on adventurers one by one.
+- **Now:** the delegation batch, in order: loot never blocks and level-ups apply themselves ·
+  Storeroom rules · 4 gear slots · Outfit · party orders with Explore · a Market button on the Hall
+  (no Town view until a second place) · the Desk, goal strip and tabs Desk | Hall | Work | People.
+- **Later, not planned yet:** rank C's wing and tier 4, floors 4–6, the Notice board, renting rooms.
 - Single-player for good: no multiplayer is planned.
 - **Later, not planned yet:** battery use (a phone emptied in a day of play: frames drawn while
   nothing moves, low-processor mode, pausing when hidden); Quest hall extras, the labyrinth.
