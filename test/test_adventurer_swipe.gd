@@ -169,12 +169,12 @@ func test_a_swipe_that_ends_on_a_gear_slot_pages_in_landscape_and_does_not_open_
 	_screen.set_landscape(true)
 	await wait_process_frames(1)
 	var slots := _screen.get_node("Box/Scroll/Content/GearColumn/Gear").find_children("*", "Button", true, false)
-	assert_eq(slots.size(), 8)
-	# The second slot is Clothes.
+	assert_eq(slots.size(), 4)
+	# The second slot is Armour.
 	var on_slot := (slots[1] as Button).get_global_rect().get_center()
 	# A tap on a slot opens its tray, so the swipe below lands on a live button.
 	_mouse_drag(on_slot, on_slot)
-	assert_eq(_open_tray(), "CLOTHES · BRAM")
+	assert_eq(_open_tray(), "ARMOUR · BRAM")
 	await wait_process_frames(1)
 	# Paging closes the tray; the slot's button firing would open Maren's.
 	_mouse_drag(on_slot + Vector2(-300, 0), on_slot)
@@ -182,25 +182,42 @@ func test_a_swipe_that_ends_on_a_gear_slot_pages_in_landscape_and_does_not_open_
 	assert_eq(_open_tray(), "")
 
 
+func test_the_adventurer_screen_shows_four_slots_weapon_armour_off_hand_and_charm_with_what_is_worn() -> void:
+	for landscape: bool in [false, true]:
+		_screen.set_landscape(landscape)
+		await wait_process_frames(1)
+		var gear := _screen.get_node("Box/Scroll/Content/GearColumn/Gear") as GridContainer
+		var names: Array[String] = []
+		var filled: Array[bool] = []
+		for stack: Node in gear.get_children():
+			var cell := stack.get_child(0)
+			names.append((cell.get_child(1) as Label).text)
+			filled.append(cell.get_child(0).get_child_count() > 0)
+		assert_eq(names, ["WEAPON", "ARMOUR", "OFF-HAND", "CHARM"] as Array[String])
+		# Bram wears a sword, a cap and a shield, and no charm; all four slots sit in one row.
+		assert_eq(filled, [true, true, true, false] as Array[bool])
+		assert_eq(gear.columns, 4)
+
+
 func test_a_tap_on_a_gear_slots_box_or_its_name_under_it_opens_that_slots_tray_or_closes_it() -> void:
 	# In landscape the gear is one row, in view in this tall viewport without scrolling.
 	_screen.set_landscape(true)
 	await wait_process_frames(1)
-	# The second slot is Clothes: its box, then its slot name under it.
+	# The second slot is Armour: its box, then its slot name under it.
 	var cell := _screen.get_node("Box/Scroll/Content/GearColumn/Gear").get_child(1).get_child(0)
 	var slot_name := cell.get_child(1) as Label
-	assert_eq(slot_name.text, "CLOTHES")
+	assert_eq(slot_name.text, "ARMOUR")
 	# The gear is built again on each tap, in the same places.
 	var on_box := (cell.get_child(0) as Control).get_global_rect().get_center()
 	var on_name := slot_name.get_global_rect().get_center()
 	_mouse_drag(on_box, on_box)
-	assert_eq(_open_tray(), "CLOTHES · BRAM")
+	assert_eq(_open_tray(), "ARMOUR · BRAM")
 	await wait_process_frames(1)
 	_mouse_drag(on_name, on_name)
 	assert_eq(_open_tray(), "")
 	await wait_process_frames(1)
 	_mouse_drag(on_name, on_name)
-	assert_eq(_open_tray(), "CLOTHES · BRAM")
+	assert_eq(_open_tray(), "ARMOUR · BRAM")
 
 
 func test_beside_the_roster_a_swipe_on_the_adventurer_pages_and_one_on_the_roster_column_does_not() -> void:
@@ -251,8 +268,8 @@ func test_a_swipe_on_a_candidates_sheet_pages_nowhere_and_a_tap_on_their_gear_op
 	_touch_drag(_middle(), _middle() + Vector2(200, 0))
 	assert_eq(_shown_name(), "Joss")
 	assert_eq(_shown, "bram")
-	# Their weapon, the fifth slot, shows; a tap on it opens nothing.
-	var weapon := _screen.get_node("Box/Scroll/Content/GearColumn/Gear").get_child(4) as Control
+	# Their weapon, the first slot, shows; a tap on it opens nothing.
+	var weapon := _screen.get_node("Box/Scroll/Content/GearColumn/Gear").get_child(0) as Control
 	# Shown again, as each tick does, with nothing changed: the gear is not built again.
 	_screen.show_visitor(joss, false, "", true)
 	assert_false(weapon.is_queued_for_deletion())
@@ -261,7 +278,7 @@ func test_a_swipe_on_a_candidates_sheet_pages_nowhere_and_a_tap_on_their_gear_op
 	# Bram's sheet pages, and his slots open their trays, again.
 	_screen.show_adventurer("bram", _dispatch, 0, 1_000)
 	await wait_process_frames(1)
-	weapon = _screen.get_node("Box/Scroll/Content/GearColumn/Gear").get_child(4) as Control
+	weapon = _screen.get_node("Box/Scroll/Content/GearColumn/Gear").get_child(0) as Control
 	_mouse_drag(_middle_of(weapon), _middle_of(weapon))
 	assert_string_starts_with(_open_tray(), "WEAPON")
 	_mouse_drag(_middle(), _middle() + Vector2(-200, 0))

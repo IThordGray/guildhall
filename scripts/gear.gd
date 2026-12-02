@@ -6,9 +6,11 @@ extends RefCounted
 
 ## The slots every adventurer has, in the order they are shown, with their names for the player.
 const SLOTS: Dictionary[String, String] = {
-	"head": "Head", "clothes": "Clothes", "armour": "Armour", "belt": "Belt",
-	"weapon": "Weapon", "off_hand": "Off-hand", "back": "Back", "neck": "Neck",
+	"weapon": "Weapon", "armour": "Armour", "off_hand": "Off-hand", "charm": "Charm",
 }
+## The eight slots saves from before four slots used, in their order. Each is now an item's "layer":
+## where on the figure it is drawn (Figures.image), whichever slot it goes in.
+const OLD_SLOTS: PackedStringArray = ["head", "clothes", "armour", "belt", "weapon", "off_hand", "back", "neck"]
 ## How likely a quest's loot is of each quality, in whole percent, from commonest to rarest
 ## (stand-ins), for a party with no Luck: see `quality_percent`.
 const QUALITY_PERCENT: Dictionary[String, int] = {"Standard": 80, "Fine": 18, "Legendary": 2}
@@ -22,49 +24,50 @@ const LOOT_PERCENT: Dictionary[String, int] = {"F": 25, "E": 50, "D": 75, "C": 9
 const MOST_LUCK_LOOT_POINTS: int = 25
 const LUCK_PER_LEGENDARY_POINT: int = 5
 ## Every item, by the id the save and its icon use, adding stats where its kind leans: a Standard
-## item +1–2 in all, a Fine one +2–4, a Legendary one +4–7 (stand-ins).
+## item +1–2 in all, a Fine one +2–4, a Legendary one +4–7 (stand-ins). "slot" is the key of SLOTS it
+## goes in; "layer", of OLD_SLOTS, where on the figure it is drawn.
 const ITEMS: Dictionary[String, Dictionary] = {
-	"iron_cap": {"name": "Iron cap", "slot": "head", "quality": "Standard", "bonus": {"defence": 1}},
-	"goblin_bone_helm": {"name": "Goblin-bone helm", "slot": "head", "quality": "Fine", "bonus": {"defence": 2, "strength": 1}},
-	"scouts_hood": {"name": "Scout's hood", "slot": "head", "quality": "Standard", "bonus": {"perception": 1}},
-	"moss_hood": {"name": "Moss hood", "slot": "head", "quality": "Standard", "bonus": {"perception": 2}},
-	"pointed_hat": {"name": "Pointed hat", "slot": "head", "quality": "Standard", "bonus": {"mind": 1}},
-	"silver_circlet": {"name": "Silver circlet", "slot": "head", "quality": "Fine", "bonus": {"presence": 2, "mind": 1}},
-	"red_tunic": {"name": "Red tunic", "slot": "clothes", "quality": "Standard", "bonus": {"endurance": 1}},
-	"leather_jerkin": {"name": "Leather jerkin", "slot": "clothes", "quality": "Standard", "bonus": {"agility": 1}},
-	"apprentice_robe": {"name": "Apprentice robe", "slot": "clothes", "quality": "Standard", "bonus": {"mind": 1}},
-	"moonweave_robe": {"name": "Moonweave robe", "slot": "clothes", "quality": "Legendary", "bonus": {"mind": 4, "spirit": 3}},
-	"healers_robe": {"name": "Healer's robe", "slot": "clothes", "quality": "Standard", "bonus": {"spirit": 1}},
-	"leather_vest": {"name": "Leather vest", "slot": "armour", "quality": "Standard", "bonus": {"endurance": 1}},
-	"rangers_vest": {"name": "Ranger's vest", "slot": "armour", "quality": "Standard", "bonus": {"agility": 1, "endurance": 1}},
-	"chain_shirt": {"name": "Chain shirt", "slot": "armour", "quality": "Standard", "bonus": {"defence": 2}},
-	"chapel_plate": {"name": "Chapel plate", "slot": "armour", "quality": "Legendary", "bonus": {"defence": 4, "spirit": 2}},
-	"round_shield": {"name": "Round shield", "slot": "off_hand", "quality": "Standard", "bonus": {"defence": 1}},
-	"goblin_shield": {"name": "Goblin shield", "slot": "off_hand", "quality": "Fine", "bonus": {"defence": 3}},
-	"chapel_shield": {"name": "Chapel shield", "slot": "off_hand", "quality": "Fine", "bonus": {"defence": 2, "spirit": 1}},
-	"short_sword": {"name": "Short sword", "slot": "weapon", "quality": "Standard", "bonus": {"strength": 1}},
-	"goblin_slayer_blade": {"name": "Goblin-slayer blade", "slot": "weapon", "quality": "Legendary", "bonus": {"strength": 4, "agility": 2}},
-	"oak_staff": {"name": "Oak staff", "slot": "weapon", "quality": "Standard", "bonus": {"mind": 1}},
-	"moonherb_staff": {"name": "Moonherb staff", "slot": "weapon", "quality": "Fine", "bonus": {"mind": 3}},
-	"hunting_bow": {"name": "Hunting bow", "slot": "weapon", "quality": "Standard", "bonus": {"perception": 1, "agility": 1}},
-	"bell_mace": {"name": "Bell mace", "slot": "weapon", "quality": "Standard", "bonus": {"spirit": 1}},
-	"red_cloak": {"name": "Red cloak", "slot": "back", "quality": "Standard", "bonus": {"presence": 1}},
-	"night_cloak": {"name": "Night cloak", "slot": "back", "quality": "Fine", "bonus": {"agility": 3}},
-	"forest_cloak": {"name": "Forest cloak", "slot": "back", "quality": "Standard", "bonus": {"agility": 2}},
-	"pilgrim_cloak": {"name": "Pilgrim cloak", "slot": "back", "quality": "Standard", "bonus": {"presence": 2}},
-	"quiver": {"name": "Quiver", "slot": "back", "quality": "Standard", "bonus": {"perception": 1}},
-	"belt": {"name": "Belt", "slot": "belt", "quality": "Standard", "bonus": {"endurance": 2}},
-	"sash": {"name": "Sash", "slot": "belt", "quality": "Standard", "bonus": {"endurance": 1}},
-	"green_sash": {"name": "Green sash", "slot": "belt", "quality": "Standard", "bonus": {"endurance": 1}},
-	"moonstone_amulet": {"name": "Moonstone amulet", "slot": "neck", "quality": "Standard", "bonus": {"luck": 2}},
+	"iron_cap": {"name": "Iron cap", "slot": "armour", "layer": "head", "quality": "Standard", "bonus": {"defence": 1}},
+	"goblin_bone_helm": {"name": "Goblin-bone helm", "slot": "armour", "layer": "head", "quality": "Fine", "bonus": {"defence": 2, "strength": 1}},
+	"scouts_hood": {"name": "Scout's hood", "slot": "armour", "layer": "head", "quality": "Standard", "bonus": {"perception": 1}},
+	"moss_hood": {"name": "Moss hood", "slot": "armour", "layer": "head", "quality": "Standard", "bonus": {"perception": 2}},
+	"pointed_hat": {"name": "Pointed hat", "slot": "armour", "layer": "head", "quality": "Standard", "bonus": {"mind": 1}},
+	"silver_circlet": {"name": "Silver circlet", "slot": "armour", "layer": "head", "quality": "Fine", "bonus": {"presence": 2, "mind": 1}},
+	"red_tunic": {"name": "Red tunic", "slot": "armour", "layer": "clothes", "quality": "Standard", "bonus": {"endurance": 1}},
+	"leather_jerkin": {"name": "Leather jerkin", "slot": "armour", "layer": "clothes", "quality": "Standard", "bonus": {"agility": 1}},
+	"apprentice_robe": {"name": "Apprentice robe", "slot": "armour", "layer": "clothes", "quality": "Standard", "bonus": {"mind": 1}},
+	"moonweave_robe": {"name": "Moonweave robe", "slot": "armour", "layer": "clothes", "quality": "Legendary", "bonus": {"mind": 4, "spirit": 3}},
+	"healers_robe": {"name": "Healer's robe", "slot": "armour", "layer": "clothes", "quality": "Standard", "bonus": {"spirit": 1}},
+	"leather_vest": {"name": "Leather vest", "slot": "armour", "layer": "armour", "quality": "Standard", "bonus": {"endurance": 1}},
+	"rangers_vest": {"name": "Ranger's vest", "slot": "armour", "layer": "armour", "quality": "Standard", "bonus": {"agility": 1, "endurance": 1}},
+	"chain_shirt": {"name": "Chain shirt", "slot": "armour", "layer": "armour", "quality": "Standard", "bonus": {"defence": 2}},
+	"chapel_plate": {"name": "Chapel plate", "slot": "armour", "layer": "armour", "quality": "Legendary", "bonus": {"defence": 4, "spirit": 2}},
+	"round_shield": {"name": "Round shield", "slot": "off_hand", "layer": "off_hand", "quality": "Standard", "bonus": {"defence": 1}},
+	"goblin_shield": {"name": "Goblin shield", "slot": "off_hand", "layer": "off_hand", "quality": "Fine", "bonus": {"defence": 3}},
+	"chapel_shield": {"name": "Chapel shield", "slot": "off_hand", "layer": "off_hand", "quality": "Fine", "bonus": {"defence": 2, "spirit": 1}},
+	"short_sword": {"name": "Short sword", "slot": "weapon", "layer": "weapon", "quality": "Standard", "bonus": {"strength": 1}},
+	"goblin_slayer_blade": {"name": "Goblin-slayer blade", "slot": "weapon", "layer": "weapon", "quality": "Legendary", "bonus": {"strength": 4, "agility": 2}},
+	"oak_staff": {"name": "Oak staff", "slot": "weapon", "layer": "weapon", "quality": "Standard", "bonus": {"mind": 1}},
+	"moonherb_staff": {"name": "Moonherb staff", "slot": "weapon", "layer": "weapon", "quality": "Fine", "bonus": {"mind": 3}},
+	"hunting_bow": {"name": "Hunting bow", "slot": "weapon", "layer": "weapon", "quality": "Standard", "bonus": {"perception": 1, "agility": 1}},
+	"bell_mace": {"name": "Bell mace", "slot": "weapon", "layer": "weapon", "quality": "Standard", "bonus": {"spirit": 1}},
+	"red_cloak": {"name": "Red cloak", "slot": "charm", "layer": "back", "quality": "Standard", "bonus": {"presence": 1}},
+	"night_cloak": {"name": "Night cloak", "slot": "charm", "layer": "back", "quality": "Fine", "bonus": {"agility": 3}},
+	"forest_cloak": {"name": "Forest cloak", "slot": "charm", "layer": "back", "quality": "Standard", "bonus": {"agility": 2}},
+	"pilgrim_cloak": {"name": "Pilgrim cloak", "slot": "charm", "layer": "back", "quality": "Standard", "bonus": {"presence": 2}},
+	"quiver": {"name": "Quiver", "slot": "charm", "layer": "back", "quality": "Standard", "bonus": {"perception": 1}},
+	"belt": {"name": "Belt", "slot": "charm", "layer": "belt", "quality": "Standard", "bonus": {"endurance": 2}},
+	"sash": {"name": "Sash", "slot": "charm", "layer": "belt", "quality": "Standard", "bonus": {"endurance": 1}},
+	"green_sash": {"name": "Green sash", "slot": "charm", "layer": "belt", "quality": "Standard", "bonus": {"endurance": 1}},
+	"moonstone_amulet": {"name": "Moonstone amulet", "slot": "charm", "layer": "neck", "quality": "Standard", "bonus": {"luck": 2}},
 }
 ## What each starter wears on joining the guild, by slot; a recruit joins wearing what they came
 ## with (Recruits.hire).
 const STARTER_GEAR: Dictionary[String, Dictionary] = {
-	"bram": {"head": "iron_cap", "clothes": "red_tunic", "armour": "leather_vest", "weapon": "short_sword", "off_hand": "round_shield"},
-	"ilse": {"head": "pointed_hat", "clothes": "apprentice_robe", "neck": "moonstone_amulet", "weapon": "oak_staff"},
-	"tobin": {"head": "scouts_hood", "clothes": "leather_jerkin", "weapon": "hunting_bow", "back": "quiver"},
-	"maren": {"clothes": "healers_robe", "belt": "green_sash", "weapon": "bell_mace"},
+	"bram": {"weapon": "short_sword", "armour": "iron_cap", "off_hand": "round_shield"},
+	"ilse": {"weapon": "oak_staff", "armour": "pointed_hat", "charm": "moonstone_amulet"},
+	"tobin": {"weapon": "hunting_bow", "armour": "scouts_hood", "charm": "quiver"},
+	"maren": {"weapon": "bell_mace", "armour": "healers_robe", "charm": "green_sash"},
 }
 
 ## `of_quality` as worked out once for each quality: every loot drawn needs it, and a long absence
@@ -78,6 +81,10 @@ var stash: PackedStringArray = PackedStringArray()
 ## Items the stash holds at most, as the hall gives it (Hall.stash_cap); loot that finds it full
 ## sells what is worst (`stow_or_sell`). Not saved: whoever runs the game sets it from the hall.
 var stash_cap: int = Hall.LAYOUTS[Hall.NEW_LAYOUT]["stash"]
+## What adventurers in a save from before four slots wore that their new slots had no room for
+## (`fit_to_slots`), until the first checkpoint takes them (`take_left_over`) to put away: the
+## stash's size is only known then. Not saved.
+var left_over: PackedStringArray = PackedStringArray()
 
 
 ## The points `adventurer`'s items add to `stat`.
@@ -255,7 +262,36 @@ func write(file: ConfigFile) -> void:
 	file.set_value("gear", "stash", stash)
 
 
-## The gear saved at `path`, or nothing worn and an empty stash when the save has none.
+## `left_over`, emptied: whoever takes them puts them away.
+func take_left_over() -> PackedStringArray:
+	var taken := left_over
+	left_over = PackedStringArray()
+	return taken
+
+
+## `worn`, {slot: item id} saved with the old slots or the new, with each item in its own slot. Where
+## items share one, the one adding the most in all (Storeroom.bonus_total) stays, a tie going to the
+## one whose old slot, its layer, comes first in OLD_SLOTS. Returns {"worn": what stays, "left": the
+## others}.
+static func fit_to_slots(worn: Dictionary) -> Dictionary:
+	var items: Array = worn.values()
+	items.sort_custom(func(a: String, b: String) -> bool: return OLD_SLOTS.find(ITEMS[a]["layer"]) < OLD_SLOTS.find(ITEMS[b]["layer"]))
+	var kept := {}
+	var left := PackedStringArray()
+	for item: String in items:
+		var slot: String = ITEMS[item]["slot"]
+		if not kept.has(slot):
+			kept[slot] = item
+		elif Storeroom.bonus_total(item) > Storeroom.bonus_total(kept[slot]):
+			left.append(kept[slot])
+			kept[slot] = item
+		else:
+			left.append(item)
+	return {"worn": kept, "left": left}
+
+
+## The gear saved at `path`, or nothing worn and an empty stash when the save has none. What a save
+## from before four slots has worn is fitted to them (`fit_to_slots`); the rest is `left_over`.
 static func load_or_start(path: String) -> Gear:
 	var gear := Gear.new()
 	var file := ConfigFile.new()
@@ -263,4 +299,8 @@ static func load_or_start(path: String) -> Gear:
 		return gear
 	gear.worn.assign(file.get_value("gear", "worn"))
 	gear.stash = file.get_value("gear", "stash", PackedStringArray())
+	for adventurer: String in gear.worn:
+		var fitted := fit_to_slots(gear.worn[adventurer])
+		gear.worn[adventurer] = fitted["worn"]
+		gear.left_over.append_array(fitted["left"])
 	return gear

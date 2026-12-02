@@ -4,7 +4,8 @@ extends RefCounted
 ## Each adventurer as a whole pixel figure wearing their gear, in three-quarter view facing right,
 ## made at runtime so every item shows on whoever wears it. A figure is a stack of layers drawn
 ## back to front: back, body, clothes, armour, belt, hair, head, neck, cloak front, weapon,
-## off-hand, then one ink outline around it all. Each item is a shape painted in a material, so the
+## off-hand, then one ink outline around it all; each item is drawn in its layer (Gear.ITEMS
+## "layer"), whichever slot it is worn in. Each item is a shape painted in a material, so the
 ## same shape in another material is another item. Who they are (skin, hair, face) comes from their
 ## face seed, so their face token, the figure's head, is the same person.
 
@@ -36,8 +37,8 @@ const MATERIALS: Dictionary[String, Array] = {
 	"gemblue": [Color("#2d5486"), Color("#4c82b6"), Color("#8cc5e6"), Color("#ffffff")],
 	"gemgreen": [Color("#20664a"), Color("#3aa070"), Color("#8fe0b0"), Color("#ffffff")],
 }
-## How each item of Gear.ITEMS looks: [its shape, its material, its trim]. It is drawn in the layer
-## of its slot; a cloak also hangs in front of the shoulders.
+## How each item of Gear.ITEMS looks: [its shape, its material, its trim]. It is drawn in its
+## layer; a cloak also hangs in front of the shoulders.
 const LOOKS: Dictionary[String, Array] = {
 	"iron_cap": ["iron_helm", "iron", "leather"],
 	"goblin_bone_helm": ["horned_helm", "bronze", "bone"],
@@ -241,12 +242,15 @@ static func image(face_seed: int, worn: Dictionary) -> Image:
 	var freckles := rng.randf() < 0.2
 
 	var hair_colours := {"h": hair[0], "H": hair[2], "g": hair[1]}
+	var layers := {}
+	for item: String in worn.values():
+		layers[Gear.ITEMS[item]["layer"]] = item
 	# A hood covers all the hair.
-	var hooded := _shape_of(worn, "head") == "hood"
+	var hooded := _shape_of(layers, "head") == "hood"
 	var figure := Image.create_empty(SIZE_PX.x, SIZE_PX.y, false, Image.FORMAT_RGBA8)
 	if style == "long" and not hooded:
 		_paint(figure, HAIR_LONG_BACK, hair_colours)
-	_wear(figure, worn, "back")
+	_wear(figure, layers, "back")
 	_paint(figure, BODY, {
 		"s": skin[0], "S": skin[1], "u": UNDERSHIRT[0], "U": UNDERSHIRT[1],
 		"p": trousers[1], "P": trousers[0], "b": boots[2], "B": boots[1],
@@ -281,29 +285,30 @@ static func image(face_seed: int, worn: Dictionary) -> Image:
 	if scar:
 		for at: Vector2i in [Vector2i(16, 6), Vector2i(16, 7), Vector2i(15, 8), Vector2i(15, 10)]:
 			_dot(figure, at, SCAR)
-	for slot: String in ["clothes", "armour", "belt"]:
-		_wear(figure, worn, slot)
+	for layer: String in ["clothes", "armour", "belt"]:
+		_wear(figure, layers, layer)
 	if not hooded:
 		_paint(figure, HAIR_SHAPES[style], hair_colours)
-	_wear(figure, worn, "head")
-	_wear(figure, worn, "neck")
-	if _shape_of(worn, "back") == "cloak":
-		_paint_item(figure, worn["back"], CLOAK_FRONT)
-	_wear(figure, worn, "weapon")
-	_wear(figure, worn, "off_hand")
+	_wear(figure, layers, "head")
+	_wear(figure, layers, "neck")
+	if _shape_of(layers, "back") == "cloak":
+		_paint_item(figure, layers["back"], CLOAK_FRONT)
+	_wear(figure, layers, "weapon")
+	_wear(figure, layers, "off_hand")
 	_outline(figure)
 	return figure
 
 
-# The shape the item worn in `slot` is drawn with, or "" for none.
-static func _shape_of(worn: Dictionary, slot: String) -> String:
-	var item: String = worn.get(slot, "")
+# The shape the item in `layer` of `layers`, {layer: item id}, is drawn with, or "" for none.
+static func _shape_of(layers: Dictionary, layer: String) -> String:
+	var item: String = layers.get(layer, "")
 	return "" if item.is_empty() else LOOKS[item][0]
 
 
-# Paints the item worn in `slot`, if any; of a cloak, the part behind the body.
-static func _wear(figure: Image, worn: Dictionary, slot: String) -> void:
-	var item: String = worn.get(slot, "")
+# Paints the item in `layer` of `layers`, {layer: item id}, if any; of a cloak, the part behind the
+# body.
+static func _wear(figure: Image, layers: Dictionary, layer: String) -> void:
+	var item: String = layers.get(layer, "")
 	if not item.is_empty():
 		_paint_item(figure, item, _shape(LOOKS[item][0]))
 

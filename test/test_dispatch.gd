@@ -146,7 +146,7 @@ func test_the_four_starters_have_good_odds_on_every_f_quest_fair_odds_together_o
 				assert_true(pair_chances.any(func(chance: int) -> bool: return chance >= 60 and chance <= 85), "%s: some pair has 60–85%%, %s" % [quest, pair_chances])
 				assert_gte(together, 90, quest)
 			"E":
-				assert_between(together, 45, 75, quest)
+				assert_between(together, 40, 75, quest)
 				assert_lte(pair_chances.max(), 40, quest)
 			"D", "C":
 				assert_lte(together, 25, quest)
@@ -233,13 +233,13 @@ func test_an_added_adventurer_can_be_sent_counts_with_their_own_stats_and_comes_
 
 func test_the_success_chance_is_from_the_picked_party_against_the_quest() -> void:
 	# Moonherbs needs 2 for Navigation and 3 for Attrition. Bram and Tobin bring Navigation 5 + 12:
-	# 80; Attrition 17 + 9: 95. (80 + 95 + 80) ÷ 3.
-	assert_eq(_guild(1_000).success_chance("moonherbs", ["bram", "tobin"]), 85)
-	# Bram and Ilse bring Navigation 5 + 14: 84; Attrition 17 + 9: 95. (84 + 95 + 84) ÷ 3.
-	assert_eq(_guild(1_000).success_chance("moonherbs", ["bram", "ilse"]), 87)
+	# 80; Attrition 13 + 9: 88. (80 + 88 + 80) ÷ 3.
+	assert_eq(_guild(1_000).success_chance("moonherbs", ["bram", "tobin"]), 82)
+	# Bram and Ilse bring Navigation 5 + 13: 82; Attrition 13 + 9: 88. (82 + 88 + 82) ÷ 3.
+	assert_eq(_guild(1_000).success_chance("moonherbs", ["bram", "ilse"]), 84)
 	# Goblin camp needs 53 for Brute force, 53 for Traps and 35 for Navigation. Bram, Ilse and Maren
-	# bring 23 + 9 + 9: 26; 9 + 9 + 9: 5; 5 + 14 + 9: 36. (26 + 5 + 36 + 5) ÷ 4.
-	assert_eq(_guild(1_000).success_chance("goblins", ["bram", "ilse", "maren"]), 18)
+	# bring 23 + 9 + 9: 26; 9 + 9 + 9: 5; 5 + 13 + 9: 34. (26 + 5 + 34 + 5) ÷ 4.
+	assert_eq(_guild(1_000).success_chance("goblins", ["bram", "ilse", "maren"]), 17)
 	# Rats needs 11 for Brute force; Tobin brings 9.
 	assert_eq(_guild(1_000).success_chance("rats", ["tobin"]), 46)
 
@@ -1531,7 +1531,7 @@ func test_the_range_shown_is_the_known_chance_with_an_unknown_challenge_even_and
 	assert_eq(dispatch.chance_range("moonherbs", ["bram", "tobin", "maren"]), Vector2i(55, 75))
 	# The true chance may lie outside while a challenge is unknown.
 	assert_true(dispatch.send("moonherbs", Fixtures.party(dispatch, ["bram", "tobin"]), 1, 1_000))
-	assert_eq(dispatch.outings[0]["chance"], 85)
+	assert_eq(dispatch.outings[0]["chance"], 82)
 
 
 func test_a_party_back_from_a_quest_reveals_its_unknown_challenges_for_good() -> void:
@@ -1543,8 +1543,8 @@ func test_a_party_back_from_a_quest_reveals_its_unknown_challenges_for_good() ->
 	var known := STARTING_UNKNOWN.duplicate()
 	known["moonherbs"] = []
 	assert_eq(_unknown(dispatch), known)
-	# Known now, the range centres on the true 86, its 85 and a point for the try, widened by 10.
-	assert_eq(dispatch.chance_range("moonherbs", ["bram", "tobin"]), Vector2i(76, 95))
+	# Known now, the range centres on the true 83, its 82 and a point for the try, widened by 10.
+	assert_eq(dispatch.chance_range("moonherbs", ["bram", "tobin"]), Vector2i(73, 93))
 	# A second trip has nothing left to reveal.
 	assert_true(dispatch.send("moonherbs", Fixtures.party(dispatch, ["bram", "tobin"]), 1, 1_200))
 	dispatch.checkpoint(1_206)
@@ -1622,7 +1622,7 @@ func test_gear_cannot_be_changed_while_out_and_can_once_home() -> void:
 	assert_true(dispatch.send("rats", Fixtures.party(dispatch, ["bram"]), 1, 1_000))
 	assert_false(dispatch.can_change_gear("bram"))
 	assert_false(dispatch.wear("bram", 0))
-	assert_eq(dispatch.adventurers.gear.worn["bram"]["armour"], "leather_vest")
+	assert_eq(dispatch.adventurers.gear.worn["bram"]["armour"], "iron_cap")
 	assert_eq(dispatch.adventurers.gear.stash[0], "chapel_plate")
 	assert_eq(dispatch.outings[0]["chance"], chance)
 	# Someone home may change theirs meanwhile.
@@ -1631,21 +1631,21 @@ func test_gear_cannot_be_changed_while_out_and_can_once_home() -> void:
 	assert_true(dispatch.can_change_gear("bram"))
 	assert_true(dispatch.wear("bram", 0))
 	assert_eq(dispatch.adventurers.gear.worn["bram"]["armour"], "chapel_plate")
-	assert_eq(dispatch.adventurers.gear.stash[0], "leather_vest")
+	assert_eq(dispatch.adventurers.gear.stash[0], "iron_cap")
 
 
 func test_gear_cannot_be_taken_off_while_out_and_can_once_home_unless_the_stash_is_full() -> void:
 	var dispatch := _guild(1_000)
 	assert_true(dispatch.send("rats", Fixtures.party(dispatch, ["bram"]), 1, 1_000))
 	assert_false(dispatch.take_off("bram", "armour"))
-	assert_eq(dispatch.adventurers.gear.worn["bram"]["armour"], "leather_vest")
+	assert_eq(dispatch.adventurers.gear.worn["bram"]["armour"], "iron_cap")
 	assert_eq(dispatch.adventurers.gear.stash, PackedStringArray())
 	dispatch.checkpoint(1_060)
 	# Home again: Gear's own refusals still hold, an empty slot and then a full stash.
-	assert_false(dispatch.take_off("bram", "back"))
+	assert_false(dispatch.take_off("bram", "charm"))
 	assert_true(dispatch.take_off("bram", "armour"))
 	assert_false(dispatch.adventurers.gear.worn["bram"].has("armour"))
-	assert_has(dispatch.adventurers.gear.stash, "leather_vest")
+	assert_has(dispatch.adventurers.gear.stash, "iron_cap")
 	while dispatch.adventurers.gear.stow("belt"):
 		pass
 	assert_false(dispatch.take_off("bram", "weapon"))
@@ -1684,7 +1684,7 @@ func test_gear_and_the_stash_survive_save_and_load() -> void:
 
 	var loaded := Dispatch.load_or_start(SAVE_PATH, 1_700)
 	assert_eq(loaded.adventurers.gear.worn, dispatch.adventurers.gear.worn)
-	assert_eq(loaded.adventurers.gear.worn["ilse"]["back"], "night_cloak")
+	assert_eq(loaded.adventurers.gear.worn["ilse"]["charm"], "night_cloak")
 	assert_eq(loaded.adventurers.stat_total("ilse", "agility"), 6)
 	assert_eq(loaded.adventurers.gear.stash[0], Gear.loot(roll_seed, "E"))
 	assert_eq(loaded.adventurers.gear.stash, dispatch.adventurers.gear.stash)
@@ -2122,12 +2122,12 @@ func test_dismissing_puts_their_gear_in_the_stash_in_slot_order_and_what_does_no
 	var dispatch := _guild(1_000)
 	var gear := dispatch.adventurers.gear
 	gear.stash = PackedStringArray(["quiver", "belt", "sash"])
-	# Bram wears five items, put on last slot first, and the stash of 6 has room for three.
-	gear.worn["bram"] = {"off_hand": "round_shield", "weapon": "short_sword", "armour": "leather_vest", "clothes": "red_tunic", "head": "iron_cap"}
-	assert_eq(gear.leaving_with("bram"), 2)
+	# Bram wears four items, put on last slot first, and the stash of 6 has room for three.
+	gear.worn["bram"] = {"charm": "green_sash", "off_hand": "round_shield", "armour": "leather_vest", "weapon": "short_sword"}
+	assert_eq(gear.leaving_with("bram"), 1)
 	assert_eq(gear.leaving_with("maren"), 0)
 	assert_true(dispatch.dismiss("bram"))
-	assert_eq(gear.stash, PackedStringArray(["quiver", "belt", "sash", "iron_cap", "red_tunic", "leather_vest"]))
+	assert_eq(gear.stash, PackedStringArray(["quiver", "belt", "sash", "short_sword", "leather_vest", "round_shield"]))
 	assert_false(gear.worn.has("bram"))
 	assert_true(gear.worn.has("tobin"))
 

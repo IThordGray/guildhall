@@ -272,9 +272,9 @@ func test_a_reserve_still_trains_changes_gear_levels_up_is_promoted_and_can_be_d
 	# 10 XP: level 2, by itself.
 	assert_eq(dispatch.stop_training("tobin", 1_060), 10)
 	assert_eq(adventurers.levels["tobin"], 2)
-	assert_true(dispatch.take_off("tobin", "head"))
+	assert_true(dispatch.take_off("tobin", "armour"))
 	assert_true(dispatch.wear("tobin", 0))
-	assert_eq(adventurers.gear.worn["tobin"]["head"], "scouts_hood")
+	assert_eq(adventurers.gear.worn["tobin"]["armour"], "scouts_hood")
 	# 20 more: level 3.
 	assert_true(dispatch.train("tobin", 1, 1_060))
 	assert_eq(dispatch.stop_training("tobin", 1_180), 20)

@@ -1,11 +1,22 @@
 extends GutTest
 
+const MainScript: GDScript = preload("res://main.gd")
 const SAVE_PATH: String = "user://test_gear_save.cfg"
-const SLOTS: Array[String] = ["head", "clothes", "armour", "belt", "weapon", "off_hand", "back", "neck"]
+const OLD_SAVE_PATH: String = "user://test_gear_old_save.cfg"
+const SLOTS: Array[String] = ["weapon", "armour", "off_hand", "charm"]
+
+## The game, while a test runs it.
+var _main: Control = null
 
 
 func after_each() -> void:
+	# Gone before the save path is the player's again, so no tick of it can save there.
+	if _main != null:
+		_main.free()
+		_main = null
+	MainScript.set("save_path", "user://save.cfg")
 	DirAccess.remove_absolute(SAVE_PATH)
+	DirAccess.remove_absolute(OLD_SAVE_PATH)
 
 
 # The gear of a guild of all four starters, each in their starter gear.
@@ -13,7 +24,7 @@ func _starters_gear() -> Gear:
 	return Adventurers.new(["bram", "ilse", "tobin", "maren"]).gear
 
 
-func test_there_are_33_items_each_in_one_of_eight_slots_adding_stats_in_its_quality_band_with_an_icon() -> void:
+func test_there_are_33_items_each_in_one_of_four_slots_adding_stats_in_its_quality_band_with_an_icon() -> void:
 	assert_eq(Gear.ITEMS.size(), 33)
 	assert_eq(Gear.SLOTS.keys(), SLOTS)
 	var slots_used := {}
@@ -38,7 +49,7 @@ func test_there_are_33_items_each_in_one_of_eight_slots_adding_stats_in_its_qual
 				assert_between(total, 4, 7, item)
 			_:
 				fail_test("%s has no known quality" % item)
-	assert_eq(slots_used.size(), 8)
+	assert_eq(slots_used.size(), 4)
 
 
 func test_goblin_chapel_moonweave_and_night_items_are_fine_or_legendary_and_plain_ones_standard() -> void:
@@ -162,9 +173,9 @@ func test_wearing_a_stash_item_swaps_it_in_and_puts_the_replaced_one_in_the_stas
 	assert_eq(gear.stash, PackedStringArray(["night_cloak", "goblin_slayer_blade"]))
 	assert_eq(gear.bonus("bram", "strength"), 1)
 	# Into an empty slot, nothing comes back. Anyone wears any item.
-	assert_false(gear.worn["bram"].has("back"))
+	assert_false(gear.worn["bram"].has("charm"))
 	gear.wear("bram", 0)
-	assert_eq(gear.worn["bram"]["back"], "night_cloak")
+	assert_eq(gear.worn["bram"]["charm"], "night_cloak")
 	assert_eq(gear.stash, PackedStringArray(["goblin_slayer_blade"]))
 	assert_eq(gear.worn["ilse"], Gear.STARTER_GEAR["ilse"])
 
@@ -173,13 +184,13 @@ func test_the_items_that_fit_a_slot_are_found_where_they_are_in_the_stash() -> v
 	var gear := _starters_gear()
 	for item: String in ["night_cloak", "sash", "chapel_plate", "forest_cloak"]:
 		gear.stow(item)
-	assert_eq(gear.fitting("back"), PackedInt32Array([0, 3]))
-	assert_eq(gear.fitting("belt"), PackedInt32Array([1]))
-	# Nothing in the stash goes on the neck.
-	assert_eq(gear.fitting("neck"), PackedInt32Array())
-	# Bram wore nothing on his back, so wearing the first cloak brings nothing back.
+	assert_eq(gear.fitting("charm"), PackedInt32Array([0, 1, 3]))
+	assert_eq(gear.fitting("armour"), PackedInt32Array([2]))
+	# Nothing in the stash is a weapon.
+	assert_eq(gear.fitting("weapon"), PackedInt32Array())
+	# Bram wore no charm, so wearing the first cloak brings nothing back.
 	gear.wear("bram", 0)
-	assert_eq(gear.fitting("back"), PackedInt32Array([2]))
+	assert_eq(gear.fitting("charm"), PackedInt32Array([0, 2]))
 
 
 func test_taking_off_puts_the_item_in_the_stash_and_empties_the_slot_and_wearing_it_puts_it_back() -> void:
@@ -188,7 +199,7 @@ func test_taking_off_puts_the_item_in_the_stash_and_empties_the_slot_and_wearing
 	assert_true(gear.take_off("bram", "weapon"))
 	assert_false(gear.worn["bram"].has("weapon"))
 	assert_eq(gear.stash, PackedStringArray(["sash", "short_sword"]))
-	assert_eq(gear.worn["bram"]["head"], "iron_cap")
+	assert_eq(gear.worn["bram"]["armour"], "iron_cap")
 	gear.wear("bram", 1)
 	assert_eq(gear.worn["bram"]["weapon"], "short_sword")
 	assert_eq(gear.stash, PackedStringArray(["sash"]))
@@ -196,7 +207,7 @@ func test_taking_off_puts_the_item_in_the_stash_and_empties_the_slot_and_wearing
 
 func test_taking_off_is_refused_with_nothing_changed_when_the_stash_is_full_or_the_slot_empty() -> void:
 	var gear := _starters_gear()
-	assert_false(gear.take_off("bram", "back"))
+	assert_false(gear.take_off("bram", "charm"))
 	assert_eq(gear.stash, PackedStringArray())
 	for i: int in gear.stash_cap:
 		gear.stow("belt")
@@ -246,7 +257,8 @@ func test_worn_gear_and_the_stash_survive_save_and_load() -> void:
 	var loaded := Gear.load_or_start(SAVE_PATH)
 	assert_eq(loaded.worn, gear.worn)
 	assert_eq(loaded.worn["maren"]["armour"], "chapel_plate")
-	assert_eq(loaded.stash, PackedStringArray(["sash"]))
+	# Maren's robe went in the same slot, so it took the plate's place in the stash.
+	assert_eq(loaded.stash, PackedStringArray(["healers_robe", "sash"]))
 	assert_eq(loaded.bonus("maren", "defence"), 4)
 
 
@@ -291,3 +303,126 @@ func test_a_worn_item_cannot_be_sold_until_taken_off() -> void:
 	assert_true(gear.sell("short_sword", gold))
 	assert_eq(gold.amount, 13)
 	assert_eq(gear.stash, PackedStringArray())
+
+
+func test_slots_are_weapon_armour_off_hand_and_charm_and_each_item_keeps_its_bonus_and_its_old_slot_as_its_layer() -> void:
+	assert_eq(Gear.SLOTS, {"weapon": "Weapon", "armour": "Armour", "off_hand": "Off-hand", "charm": "Charm"})
+	# Each old slot: the new slot its items go in, and its items.
+	var old_slots := {
+		"head": ["armour", ["iron_cap", "goblin_bone_helm", "scouts_hood", "moss_hood", "pointed_hat", "silver_circlet"]],
+		"clothes": ["armour", ["red_tunic", "leather_jerkin", "apprentice_robe", "moonweave_robe", "healers_robe"]],
+		"armour": ["armour", ["leather_vest", "rangers_vest", "chain_shirt", "chapel_plate"]],
+		"belt": ["charm", ["belt", "sash", "green_sash"]],
+		"weapon": ["weapon", ["short_sword", "goblin_slayer_blade", "oak_staff", "moonherb_staff", "hunting_bow", "bell_mace"]],
+		"off_hand": ["off_hand", ["round_shield", "goblin_shield", "chapel_shield"]],
+		"back": ["charm", ["red_cloak", "night_cloak", "forest_cloak", "pilgrim_cloak", "quiver"]],
+		"neck": ["charm", ["moonstone_amulet"]],
+	}
+	var counted := 0
+	for layer: String in old_slots:
+		for item: String in old_slots[layer][1]:
+			assert_eq([Gear.ITEMS[item]["slot"], Gear.ITEMS[item]["layer"]], [old_slots[layer][0], layer], item)
+			counted += 1
+	assert_eq(counted, Gear.ITEMS.size())
+	# Their bonuses are as they were.
+	assert_eq(Gear.ITEMS["chapel_plate"]["bonus"], {"defence": 4, "spirit": 2})
+	assert_eq(Gear.ITEMS["moonstone_amulet"]["bonus"], {"luck": 2})
+	assert_eq(Gear.ITEMS["night_cloak"]["bonus"], {"agility": 3})
+	assert_eq(Gear.ITEMS["moonweave_robe"]["bonus"], {"mind": 4, "spirit": 3})
+
+
+func test_old_slot_gear_keeps_the_highest_bonus_total_in_each_new_slot_a_tie_going_to_the_earlier_old_slot() -> void:
+	# The chain shirt's +2 beats the cap's +1, though the head comes first. The belt's +2 ties the
+	# amulet's: the belt, the earlier old slot, stays.
+	var fitted := Gear.fit_to_slots({"head": "iron_cap", "armour": "chain_shirt", "weapon": "short_sword", "neck": "moonstone_amulet", "belt": "belt"})
+	assert_eq(fitted["worn"], {"weapon": "short_sword", "armour": "chain_shirt", "charm": "belt"})
+	assert_eq(fitted["left"], PackedStringArray(["iron_cap", "moonstone_amulet"]))
+	# A tie of +1s with the back listed before the belt: the belt still stays.
+	fitted = Gear.fit_to_slots({"back": "quiver", "belt": "sash"})
+	assert_eq(fitted["worn"], {"charm": "sash"})
+	assert_eq(fitted["left"], PackedStringArray(["quiver"]))
+	# Gear already in the four slots stays as it is, nothing left over.
+	fitted = Gear.fit_to_slots(Gear.STARTER_GEAR["tobin"])
+	assert_eq(fitted["worn"], Gear.STARTER_GEAR["tobin"])
+	assert_eq(fitted["left"], PackedStringArray())
+
+
+func test_a_new_games_starters_wear_only_their_best_item_for_each_slot_and_the_stash_starts_empty() -> void:
+	var adventurers := Adventurers.new()
+	assert_eq(adventurers.gear.worn, {
+		"bram": {"weapon": "short_sword", "armour": "iron_cap", "off_hand": "round_shield"},
+		"tobin": {"weapon": "hunting_bow", "armour": "scouts_hood", "charm": "quiver"},
+	})
+	assert_eq(adventurers.gear.stash, PackedStringArray())
+
+
+func test_an_old_save_keeps_the_best_worn_item_per_slot_stows_the_rest_selling_what_a_full_stash_has_no_room_for_and_loads_the_same_twice() -> void:
+	# A new game as main.tscn saves it, then given the old slots' gear: Bram's three +1s tie for
+	# armour and the cap, the head's, stays; Tobin's amulet (+2) beats his quiver (+1) for the charm.
+	_open("NewGame")
+	_close()
+	var file := ConfigFile.new()
+	assert_eq(file.load(SAVE_PATH), OK)
+	file.set_value("gear", "worn", {
+		"bram": {"head": "iron_cap", "clothes": "red_tunic", "armour": "leather_vest", "weapon": "short_sword", "off_hand": "round_shield"},
+		"tobin": {"back": "quiver", "neck": "moonstone_amulet", "head": "scouts_hood", "clothes": "leather_jerkin", "weapon": "hunting_bow"},
+	})
+	# Four Fine items in a stash of 6: two of the four Standard ones left over fit, two are sold.
+	var fine := PackedStringArray(["night_cloak", "goblin_shield", "chapel_shield", "moonherb_staff"])
+	file.set_value("gear", "stash", fine)
+	assert_eq(file.save(OLD_SAVE_PATH), OK)
+	var saved_gold := Gold.load_or_start(OLD_SAVE_PATH).amount
+
+	var first := _continue_from(OLD_SAVE_PATH)
+	assert_eq(first[0], {
+		"bram": {"weapon": "short_sword", "armour": "iron_cap", "off_hand": "round_shield"},
+		"tobin": {"weapon": "hunting_bow", "armour": "scouts_hood", "charm": "moonstone_amulet"},
+	})
+	var stash: PackedStringArray = first[1]
+	assert_eq(stash.size(), 6)
+	assert_eq(stash.slice(0, 4), fine)
+	for item: String in stash.slice(4):
+		assert_has(["red_tunic", "leather_vest", "leather_jerkin", "quiver"], item)
+	assert_ne(stash[4], stash[5])
+	# Sold at the Standard price and counted as sold.
+	assert_eq([first[2], first[3]], [2, 6])
+	assert_eq(first[4], saved_gold + 6)
+	# The same old save again gives the same.
+	_close()
+	assert_eq(_continue_from(OLD_SAVE_PATH), first)
+	# And the save it wrote loads as it was: nothing more stowed or sold.
+	_close()
+	_open("Continue")
+	assert_eq(_snapshot(), first)
+
+
+# Opens the game as main.tscn runs it from SAVE_PATH, pressing `choice` on its start screen, which
+# checkpoints once.
+func _open(choice: String) -> void:
+	MainScript.set("save_path", SAVE_PATH)
+	if choice == "NewGame":
+		DirAccess.remove_absolute(SAVE_PATH)
+	var layer := CanvasLayer.new()
+	add_child_autofree(layer)
+	_main = (load("res://main.tscn") as PackedScene).instantiate() as Control
+	layer.add_child(_main)
+	(_main.get_node("Start/Menu/Choices/" + choice) as Button).pressed.emit()
+
+
+func _close() -> void:
+	_main.free()
+	_main = null
+
+
+# Continues from a copy of the save at `path`, returning `_snapshot`.
+func _continue_from(path: String) -> Array:
+	assert_eq(DirAccess.copy_absolute(path, SAVE_PATH), OK)
+	_open("Continue")
+	return _snapshot()
+
+
+# What the open game wears and stashes, its sold items and gold, and its gold.
+func _snapshot() -> Array:
+	var dispatch := _main.get("_dispatch") as Dispatch
+	var gear := dispatch.adventurers.gear
+	return [gear.worn.duplicate(true), gear.stash.duplicate(), dispatch.sold_items, dispatch.sold_gold, (_main.get("_gold") as Gold).amount]

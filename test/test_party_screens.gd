@@ -273,17 +273,17 @@ func test_a_tap_on_a_party_row_asks_to_move_them_there_or_shows_why_not_in_the_t
 func test_opening_the_party_tray_closes_a_gear_tray_and_a_gear_slot_closes_the_party_tray() -> void:
 	var sheet := _sheet("ilse", true)
 	await wait_process_frames(1)
-	# The second slot is Clothes.
-	var clothes := sheet.get_node("Box/Scroll/Content/GearColumn/Gear").get_child(1) as Control
-	_tap(_middle_of(clothes))
-	assert_eq(_tray_title(sheet), "CLOTHES · ILSE")
+	# The second slot is Armour.
+	var armour := sheet.get_node("Box/Scroll/Content/GearColumn/Gear").get_child(1) as Control
+	_tap(_middle_of(armour))
+	assert_eq(_tray_title(sheet), "ARMOUR · ILSE")
 	await wait_process_frames(1)
 	_tap(_middle_of(_change(sheet)))
 	assert_eq(_tray_title(sheet), "PARTY · ILSE")
 	await wait_process_frames(1)
-	clothes = sheet.get_node("Box/Scroll/Content/GearColumn/Gear").get_child(1) as Control
-	_tap(_middle_of(clothes))
-	assert_eq(_tray_title(sheet), "CLOTHES · ILSE")
+	armour = sheet.get_node("Box/Scroll/Content/GearColumn/Gear").get_child(1) as Control
+	_tap(_middle_of(armour))
+	assert_eq(_tray_title(sheet), "ARMOUR · ILSE")
 	await wait_process_frames(1)
 	_tap(_middle_of(_change(sheet)))
 	_tap(_middle_of(_tray(sheet).get_node("Rows/Line/Done") as Control))

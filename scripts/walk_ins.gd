@@ -148,4 +148,7 @@ static func load_or_start(path: String) -> WalkIns:
 	walk_ins.arrived_at = file.get_value("walk_ins", "arrived_at")
 	walk_ins.next_at = file.get_value("walk_ins", "next_at")
 	walk_ins.checked_at = file.get_value("walk_ins", "checked_at")
+	# One saved before four slots keeps the best for each of them and drops the rest.
+	if not walk_ins.walk_in.is_empty():
+		walk_ins.walk_in["worn"] = Gear.fit_to_slots(walk_ins.walk_in["worn"])["worn"]
 	return walk_ins

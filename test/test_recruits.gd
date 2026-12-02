@@ -776,3 +776,35 @@ func test_a_rank_e_candidate_saved_before_they_arrived_levelled_loads_and_is_hir
 	assert_eq(adventurers.roster[id]["rank"], "E")
 	assert_eq(adventurers.levels[id], 1)
 	assert_eq(adventurers.stats[id], saved["stats"])
+
+
+func test_a_candidate_saved_with_old_slot_gear_keeps_the_best_item_for_each_slot_and_drops_the_rest_on_every_load() -> void:
+	var recruits := _recruits(Adventurers.new(EVERYONE))
+	# The moss hood's +2 beats the tunic's +1. The belt's +2 ties the forest cloak's: the belt, the
+	# earlier old slot, stays.
+	recruits.candidates[0]["worn"] = {"back": "forest_cloak", "belt": "belt", "clothes": "red_tunic", "head": "moss_hood", "weapon": "oak_staff"}
+	var file := ConfigFile.new()
+	recruits.write(file)
+	assert_eq(file.save(SAVE_PATH), OK)
+	var kept := {"weapon": "oak_staff", "armour": "moss_hood", "charm": "belt"}
+	assert_eq(_load_old_recruits().candidates[0]["worn"], kept)
+	assert_eq(_load_old_recruits().candidates[0]["worn"], kept)
+	# The other candidate, already in the four slots, is as it was.
+	assert_eq(_load_old_recruits().candidates[1], recruits.candidates[1])
+	# Hired, they wear what they showed.
+	var adventurers := Adventurers.new(EVERYONE)
+	assert_true(_load_old_recruits().hire(0, adventurers, Gold.new(100), 6, START))
+	assert_eq(adventurers.gear.worn[adventurers.roster.keys()[4]], kept)
+
+
+func test_recruits_and_walk_ins_are_drawn_into_the_four_slots_each_wearing_a_weapon() -> void:
+	var ranks := {}
+	for at: int in range(START, START + 400):
+		for drawn: Dictionary in [Recruits.candidate_for(at % 4, at, PackedStringArray(), START + 200), WalkIns.walk_in_for(at, PackedStringArray())]:
+			ranks[drawn["who"]["rank"]] = true
+			for slot: String in drawn["worn"]:
+				assert_has(Gear.SLOTS, slot, str(drawn["worn"]))
+			assert_true(drawn["worn"].has("weapon"), str(drawn["worn"]))
+			assert_eq(Gear.ITEMS[drawn["worn"].get("weapon", "short_sword")]["slot"], "weapon")
+	# Rank-E candidates were drawn too.
+	assert_eq(ranks, {"F": true, "E": true})

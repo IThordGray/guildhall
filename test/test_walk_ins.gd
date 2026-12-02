@@ -314,6 +314,23 @@ func test_the_walk_in_and_when_they_and_the_next_arrive_survive_save_and_load() 
 	assert_eq(_dispatch.adventurers.roster.size(), 3)
 
 
+func test_a_walk_in_saved_with_old_slot_gear_keeps_the_best_item_for_each_slot_and_drops_the_rest_on_every_load() -> void:
+	var walk_ins := _waiting()
+	# The jerkin is their only armour; the amulet's +2 beats the quiver's +1 though the back comes
+	# first.
+	walk_ins.walk_in["worn"] = {"back": "quiver", "neck": "moonstone_amulet", "clothes": "leather_jerkin", "weapon": "hunting_bow"}
+	var file := ConfigFile.new()
+	walk_ins.write(file)
+	assert_eq(file.save(SAVE_PATH), OK)
+	var kept := {"weapon": "hunting_bow", "armour": "leather_jerkin", "charm": "moonstone_amulet"}
+	assert_eq(WalkIns.load_or_start(SAVE_PATH).walk_in["worn"], kept)
+	var loaded := WalkIns.load_or_start(SAVE_PATH)
+	assert_eq(loaded.walk_in["worn"], kept)
+	# Accepted, they wear just that.
+	assert_true(loaded.accept(_dispatch.adventurers, 3))
+	assert_eq(_dispatch.adventurers.gear.worn["walk_in_%d" % loaded.arrived_at], kept)
+
+
 func test_a_save_from_before_walk_ins_loads_with_nobody_waiting_and_nothing_lost_the_first_one_gap_after_it_loads() -> void:
 	var file := ConfigFile.new()
 	_dispatch.write(file)

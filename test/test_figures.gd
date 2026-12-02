@@ -1,6 +1,6 @@
 extends GutTest
 
-const BRAM_START: Dictionary = {"head": "iron_cap", "clothes": "red_tunic", "armour": "leather_vest", "weapon": "short_sword", "off_hand": "round_shield"}
+const BRAM_START: Dictionary = {"weapon": "short_sword", "armour": "iron_cap", "off_hand": "round_shield"}
 
 
 func test_the_same_seed_and_gear_give_the_same_32_by_44_figure_pixel_for_pixel() -> void:
@@ -11,7 +11,7 @@ func test_the_same_seed_and_gear_give_the_same_32_by_44_figure_pixel_for_pixel()
 	assert_ne(Figures.image(1, BRAM_START).get_data(), Figures.image(2, BRAM_START).get_data())
 
 
-func test_wearing_a_different_item_in_any_of_the_8_slots_changes_the_figure() -> void:
+func test_wearing_a_different_item_in_any_of_the_4_slots_changes_the_figure() -> void:
 	for slot: String in Gear.SLOTS:
 		# Everything that fits the slot, and the slot left empty, over the rest of Bram's gear.
 		var looks := {}
@@ -45,9 +45,22 @@ func test_a_hood_hides_the_hair() -> void:
 	var shown_bare := 0
 	for face_seed: int in 20:
 		shown_bare += _count_above_brows(Figures.image(face_seed, {}), hair_colours)
-		assert_eq(_count_above_brows(Figures.image(face_seed, {"head": "scouts_hood"}), hair_colours), 0, str(face_seed))
+		assert_eq(_count_above_brows(Figures.image(face_seed, {"armour": "scouts_hood"}), hair_colours), 0, str(face_seed))
 	# Bare-headed, the same people show their hair.
 	assert_gt(shown_bare, 100)
+
+
+func test_an_item_is_drawn_in_its_old_slots_layer_whatever_slot_it_is_worn_in() -> void:
+	var red: Array = Figures.MATERIALS["red"]
+	var leather: Array = Figures.MATERIALS["leather"]
+	# A cloak worn as a charm hangs behind the body, with its collar in front of the shoulders.
+	var cloaked := Figures.image(7, {"charm": "red_cloak"})
+	assert_eq(cloaked.get_pixelv(Figures.ORIGIN + Vector2i(1, 14)), red[2])
+	assert_eq(cloaked.get_pixelv(Figures.ORIGIN + Vector2i(5, 13)), red[1])
+	# A belt worn as a charm is drawn over a tunic worn as armour, as a belt over clothes.
+	var belted := Figures.image(7, {"armour": "red_tunic", "charm": "belt"})
+	assert_eq(belted.get_pixelv(Figures.ORIGIN + Vector2i(7, 20)), leather[0])
+	assert_eq(Figures.image(7, {"armour": "red_tunic"}).get_pixelv(Figures.ORIGIN + Vector2i(7, 20)), red[2])
 
 
 func test_making_a_figure_leaves_the_global_generator_untouched() -> void:

@@ -304,6 +304,8 @@ static func load_or_start(path: String) -> Recruits:
 				shown.append(Adventurers.RENAMED_STATS.get(stat, stat))
 			candidate["shown"] = shown
 			candidate["worn"] = {"weapon": old["weapon"]}
+		# One saved before four slots keeps the best for each of them and drops the rest.
+		candidate["worn"] = Gear.fit_to_slots(candidate["worn"])["worn"]
 	return recruits
 
 

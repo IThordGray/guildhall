@@ -237,7 +237,7 @@ func test_a_failed_elite_that_kills_a_whole_party_leaves_the_party_gone_and_gear
 	_wound_to_1("ilse", 2_000)
 	var party_id := _dispatch.adventurers.parties.party_of("ilse")
 	var gear := _dispatch.adventurers.gear
-	gear.worn["ilse"] = {"weapon": "oak_staff", "head": "pointed_hat"}
+	gear.worn["ilse"] = {"weapon": "oak_staff", "armour": "pointed_hat"}
 	gear.stash_cap = gear.stash.size() + 1
 	var stash := gear.stash.size()
 	var outing := _send("elite_3", ["ilse"], false, 2_000)
@@ -245,11 +245,12 @@ func test_a_failed_elite_that_kills_a_whole_party_leaves_the_party_gone_and_gear
 	assert_false(_dispatch.adventurers.roster.has("ilse"))
 	assert_eq(_dispatch.adventurers.parties.party(party_id), {})
 	assert_eq(_dispatch.adventurers.parties.parties.size(), 1)
-	# One item fits, her head's, first in slot order, and the rest are lost. The loot then finds the
-	# stash full: a Standard forest cloak, no better than the Standard hat, so the loot is the one sold.
+	# One item fits, her weapon's, first in slot order, and the rest are lost. The loot then finds the
+	# stash full: a Standard forest cloak, no better than the Standard staff, so the loot is the one
+	# sold.
 	assert_eq(Gear.loot(outing["seed"], "C", outing["luck"]), "forest_cloak")
 	assert_eq(gear.stash.size() - stash, 1)
-	assert_eq(gear.stash[-1], "pointed_hat")
+	assert_eq(gear.stash[-1], "oak_staff")
 	assert_eq(_dispatch.sold_items, 1)
 	assert_eq(_dispatch.fallen.size(), 1)
 	assert_eq(_dispatch.fallen[0]["name"], "Ilse")

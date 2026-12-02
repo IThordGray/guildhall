@@ -58,16 +58,16 @@ func test_ranks_run_from_f_to_s_and_an_adventurer_can_join_a_quest_at_most_one_r
 
 func test_each_challenge_sums_its_weighted_stats_over_the_party_gear_included() -> void:
 	var adventurers := Adventurers.new(EVERYONE)
-	# Ilse, with her gear: Strength 2, Agility 3, Perception 3, Mind 8 + 3, Spirit 3, Defence 5,
+	# Ilse, with her gear: Strength 2, Agility 3, Perception 3, Mind 8 + 2, Spirit 3, Defence 5,
 	# Endurance 3, Presence 6.
 	var expected := {
 		"Brute force": 2 * 2 + 5,
 		"Traps": 2 * 3 + 3,
-		"Navigation": 3 + 11,
-		"Curse": 2 * 11 + 3,
+		"Navigation": 3 + 10,
+		"Curse": 2 * 10 + 3,
 		"Protect": 2 * 5 + 6,
 		"Attrition": 2 * 3 + 3,
-		"Negotiation": 2 * 6 + 11,
+		"Negotiation": 2 * 6 + 10,
 	}
 	for challenge: String in ALL_CHALLENGES:
 		assert_eq(Challenges.party_total(challenge, ["ilse"], adventurers), expected[challenge], challenge)

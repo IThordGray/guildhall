@@ -4,15 +4,15 @@ const MainScript: GDScript = preload("res://main.gd")
 const SAVE_PATH: String = "user://test_town_screens_save.cfg"
 ## Seed 7's stock in period 100, and in period 101.
 const STOCK_100: Array = [
-	["Red cloak", "Standard · Back · Presence +1", "12g"],
-	["Night cloak", "Fine · Back · Agility +3", "60g"],
+	["Red cloak", "Standard · Charm · Presence +1", "12g"],
+	["Night cloak", "Fine · Charm · Agility +3", "60g"],
 	["Leather vest", "Standard · Armour · Endurance +1", "12g"],
-	["Apprentice robe", "Standard · Clothes · Mind +1", "12g"],
+	["Apprentice robe", "Standard · Armour · Mind +1", "12g"],
 ]
 const STOCK_101: Array = [
 	["Moonherb staff", "Fine · Weapon · Mind +3", "60g"],
-	["Leather jerkin", "Standard · Clothes · Agility +1", "12g"],
-	["Green sash", "Standard · Belt · Endurance +1", "12g"],
+	["Leather jerkin", "Standard · Armour · Agility +1", "12g"],
+	["Green sash", "Standard · Charm · Endurance +1", "12g"],
 	["Chain shirt", "Standard · Armour · Defence +2", "12g"],
 ]
 ## 100 seconds into period 100.

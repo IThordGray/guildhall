@@ -41,8 +41,8 @@ const CHIP_NAME_FONT_PX: int = 33
 const CHIP_TOTAL_FONT_PX: int = 36
 const CHIP_GEAR_FONT_PX: int = 28
 ## A gear slot's box and the whole scale of the item's icon that fills it, and its name's size under
-## it: as large as four to a row allows in portrait, smaller in landscape so eight fit beside the
-## stash. The "+" in an empty one that a stash item fits.
+## it: as large as four to a row allows in portrait, smaller in landscape beside the stash. The "+"
+## in an empty one that a stash item fits.
 const SLOT_BOX_PX: Vector2i = Vector2i(172, 116)
 const SLOT_ICON_SCALE: Vector2i = Vector2i(5, 3)
 const SLOT_NAME_FONT_PX: Vector2i = Vector2i(28, 24)
@@ -75,9 +75,6 @@ const SIDE_GAP_PX: float = 44.0
 ## box's top-right corner: the design's 16 and 5 dp.
 const FIT_BADGE_PX: int = 44
 const FIT_BADGE_OVERHANG_PX: int = 14
-## How many gear slots go to a row: four in portrait, all eight in landscape.
-const GEAR_COLUMNS_PORTRAIT: int = 4
-const GEAR_COLUMNS_LANDSCAPE: int = 8
 ## The gaps between the sections, the header's lines, the stat chips' rows and the gear slots: as
 ## the scene has them in portrait, tighter in landscape so everything fits above Back without
 ## scrolling.
@@ -252,9 +249,9 @@ func _input(event: InputEvent) -> void:
 		swiped.emit(1 if travel.x < 0 else -1)
 
 
-## The header and stats sit over the gear either way. Portrait sets the gear four to a row with the
+## The header and stats sit over the gear, its four slots in one row, either way. Portrait has the
 ## stash strip or the tray under it. Landscape puts the stash or the tray in a column on the left and
-## fits the rest and Back beside it on one screen: all eight gear slots in one row, tighter cards
+## fits the rest and Back beside it on one screen: smaller gear slots, tighter cards
 ## and gaps, Hire's refusal beside the buttons, and no section label lines, notes under the stats
 ## or hint in the stash's header.
 ## `beside_roster`, in landscape, leaves the left column to the roster except while the tray is open
@@ -277,7 +274,6 @@ func set_landscape(landscape: bool, beside_roster: bool = false) -> void:
 		_tiles.get_parent().move_child(_tiles, stash_line.get_index() + 1)
 	_tiles.size_flags_horizontal = Control.SIZE_EXPAND_FILL if _beside_roster else Control.SIZE_FILL
 	_tiles.alignment = FlowContainer.ALIGNMENT_END if _beside_roster else FlowContainer.ALIGNMENT_BEGIN
-	_gear.columns = GEAR_COLUMNS_LANDSCAPE if landscape else GEAR_COLUMNS_PORTRAIT
 	_gear.add_theme_constant_override(&"h_separation", _by_layout(SLOT_GAP_PX))
 	# Its own width in landscape, from the left, so the last slot's badge has room before the
 	# scroll's edge, which would cut it off.
@@ -610,7 +606,7 @@ static func bonus_label(item: String) -> Label:
 	return label
 
 
-# The eight slots, in Gear.SLOTS order: each item's icon over the slot's name, an empty slot dashed.
+# The four slots, in Gear.SLOTS order: each item's icon over the slot's name, an empty slot dashed.
 # A slot that `fits` (a count per slot, in the same order) says stash items fit is bordered gold and
 # counts them in a badge on its corner, an empty one with a "+" inside. While a tray is open its slot
 # is bordered gold and the others dimmed, without badges. While `tappable`, a tap anywhere on a slot,
@@ -633,7 +629,7 @@ func _show_gear(worn: Dictionary, fits: Array[int], tappable: bool) -> void:
 		slot_name.theme_type_variation = &"Caption"
 		slot_name.add_theme_font_size_override(&"font_size", _by_layout(SLOT_NAME_FONT_PX))
 		slot_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		# The box sets the cell's width, so eight fit in a landscape row.
+		# The box sets the cell's width, so a long name never widens its slot.
 		slot_name.clip_text = true
 		var cell := VBoxContainer.new()
 		cell.add_theme_constant_override("separation", 6)

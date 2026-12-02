@@ -64,16 +64,17 @@ func test_the_rules_default_to_keep_standard_keep_fine_and_keep_upgrades_on_so_l
 
 
 func test_an_item_is_an_upgrade_when_its_bonus_total_beats_what_at_least_one_adventurer_wears_in_that_slot_an_empty_slot_counting_as_0() -> void:
-	# Bram wears an iron cap (+1) and Tobin a scout's hood (+1); nobody wears a belt; Bram's tunic is +1.
+	# Bram wears an iron cap (+1) and Tobin a scout's hood (+1) as armour; Bram wears no charm; a
+	# tunic is armour +1.
 	var gear := Adventurers.new(["bram", "tobin"]).gear
 	assert_true(Storeroom.is_upgrade("moss_hood", gear))
 	assert_false(Storeroom.is_upgrade("pointed_hat", gear))
 	assert_true(Storeroom.is_upgrade("sash", gear))
 	assert_false(Storeroom.is_upgrade("red_tunic", gear))
 	# Better than what one wears is enough, though the other wears better.
-	gear.worn["tobin"]["head"] = "goblin_bone_helm"
+	gear.worn["tobin"]["armour"] = "goblin_bone_helm"
 	assert_true(Storeroom.is_upgrade("moss_hood", gear))
-	gear.worn["bram"]["head"] = "goblin_bone_helm"
+	gear.worn["bram"]["armour"] = "goblin_bone_helm"
 	assert_false(Storeroom.is_upgrade("moss_hood", gear))
 
 

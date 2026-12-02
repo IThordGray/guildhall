@@ -311,6 +311,11 @@ func _on_tick() -> void:
 func _checkpoint(now: int) -> void:
 	_hall.checkpoint(now)
 	_dispatch.adventurers.gear.stash_cap = _hall.stash_cap(now)
+	# What an old save's adventurers wore beyond their four slots goes to the stash first, a full one
+	# selling the worst as loot does. Only the first checkpoint after loading has any, and the
+	# Storeroom's rules are not set until just below, so none of them sells what was worn.
+	for item: String in _dispatch.adventurers.gear.take_left_over():
+		_dispatch.stow_loot(item)
 	_dispatch.kitchen_tiers = _hall.tier_times("kitchen")
 	# Without a finished Storeroom its rules don't apply. One can't be taken down, and its rules
 	# can't be changed before it is finished, so they apply from then on, away as when watching.

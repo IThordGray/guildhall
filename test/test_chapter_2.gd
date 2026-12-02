@@ -51,7 +51,7 @@ func test_the_cooks_debt_and_the_lost_survey_are_rank_e_story_quests_the_board_n
 		assert_true(Dispatch.is_story(quest), quest)
 		assert_eq(Board.draw_chance(quest, guild.adventurers, "E"), 0.0, quest)
 		# Like every other rank E quest: fair together, poor for any two.
-		assert_between(guild.success_chance(quest, EVERYONE), 45, 75, quest)
+		assert_between(guild.success_chance(quest, EVERYONE), 40, 75, quest)
 		for first: int in EVERYONE.size():
 			for second: int in range(first + 1, EVERYONE.size()):
 				var pair := PackedStringArray([EVERYONE[first], EVERYONE[second]])
