@@ -11,8 +11,10 @@ it merges. Screens and wording live in the code.
 - Progress runs on wall-clock time, open or closed. Up to 3 hours away gives the same result as
   watching. A longer absence settles everything before its last 3 hours at once: parties out come
   home, each Auto party earns the expected gold, XP, reputation, tries and loot of the quests the board would
-  offer it and its mode takes (loot stops it when the stash is full, as a return would), everyone
-  ends that part home and healed with no level-ups, and the board is drawn fresh from saved state.
+  offer it and its mode takes (loot that finds the stash full sells as a return does), everyone
+  ends that part home and healed, and the board is drawn fresh from saved state. Level-ups apply
+  inside that part as it goes, chunk by chunk, each party choosing again with its new stats, so
+  the averages keep tracking what watching would give.
   The last 3 hours then play out as watching.
 - Every timer and outcome is computed from saved state and timestamps, never accumulated frame by
   frame, so a server could recompute it later.
@@ -26,7 +28,7 @@ it merges. Screens and wording live in the code.
   picker docks beside the board or the labyrinth's floors, and the chosen adventurer beside the roster list). Gear changes in
   place on the Adventurer screen: tapping a slot or a stash item swaps the stash strip (in landscape
   the left column) for that slot's tray; nothing slides over the screen. The one exception: an action that spends (restore, upgrade, extend, rank up), lets an
-  adventurer go (dismiss, swap) or gives up an item (sell, swap loot in, let loot go, sell materials) or buys (the Market) confirms in a small centred
+  adventurer go (dismiss, swap) or gives up an item (sell, sell materials) or buys (the Market) confirms in a small centred
   card showing only its cost and time, what leaves, or the gold it brings, with Cancel and the action. Any scroll scrolls by dragging anywhere on it, and a control fires
   only on a tap that stayed within about 10 dp; a press that turns into a drag never fires. A card
   with only one action does it from a tap anywhere on it; a candidate's or the walk-in's card opens
@@ -37,7 +39,7 @@ it merges. Screens and wording live in the code.
 ## Roster
 
 - Adventurers quest in parties of 1–4; an adventurer is in at most one party, and anyone in none
-  is a reserve. Reserves can't go on quests; they can train, change gear, level up, be promoted and
+  is a reserve. Reserves can't go on quests; they can train, change gear, be promoted and
   be dismissed. New hires and walk-ins join the reserves. A party whose last member leaves is gone.
 - Moving someone between parties or the reserves needs them and everyone in both parties home.
 - A party's name is drawn as "The <Adjective> <Noun>" from a saved seed; the dice draws another and
@@ -56,7 +58,7 @@ it merges. Screens and wording live in the code.
   hidden 20–28 hours after the one before (12–16 hours once the guild has reached rank E), from saved timestamps and seeds only; each waits until
   the next arrives. Accepting is free and needs a bed; with every bed taken, a
   walk-in can be swapped for a current adventurer. Dismissing returns gear to the stash where it
-  fits; nobody out, training or waiting on loot to be decided, and never the last adventurer, can go.
+  fits; nobody out or training, and never the last adventurer, can go.
 - Candidates are rank F until the guild reaches rank E; from that moment 70% are rank E (180
   gold, level 3). The Common room adds candidate slots only: 1, 2, then 2 by tier.
 - Candidate slots refill from saved timestamps only, like the quest board: being away gives the same
@@ -151,7 +153,7 @@ it merges. Screens and wording live in the code.
 - Only a whole party goes out, never part of one or a mix; how many are out is limited only by
   ready parties. A party takes quests at most one rank above its own rank.
 - Auto (per party, once unlocked, off by default, saved, with Safe or Bold): a party with Auto on is ready the
-  moment every member is home, at full health, not injured, not training and has no loot waiting.
+  moment every member is home, at full health, not injured and not training.
   It then takes the board quest its rank allows with the most gold among those whose shown chance's
   low end is at least 70% (Safe) or 40% (Bold); ties go to the higher low end, then board order;
   with none it waits and tries again whenever the board changes or it is ready again. Parties ready
@@ -171,12 +173,12 @@ it merges. Screens and wording live in the code.
 - A party's chance of success and each member's health are fixed when it leaves; nothing done
   while it is out changes how the quest ends. Nobody heals while out.
 - There is no debrief: everything a returning party brings (gold, XP, damage, injuries, healing,
-  loot) applies at its return, once, and its members are free for new quests. Loot that finds the
-  stash full waits in Needs you on the Quests screen until the player swaps it in for a stash item,
-  which is sold at its Armory price, or lets it go, or until the stash has room at a check, when it
-  goes in by itself, oldest first; until then that party's members can't go out,
-  train or be dismissed. Needs you also has one row for level-ups ready; the Quests tab counts its
-  rows.
+  loot) applies at its return, once, and its members are free for new quests. Loot that finds the stash full never
+  waits: of the stash and the new item, the lowest quality (Standard < Fine < Legendary) is sold
+  at its Armory price, a tie selling the new item, and the guild counts the items sold so and their
+  gold. Every level-up an adventurer's XP is enough for applies by itself whenever XP is added
+  (returns, training, Auto, the averaged part, old saves at the next check); nobody presses
+  Level up. Needs you lists only deaths not yet seen; the Quests tab counts its rows.
 - Any stash item sells from the Armory, by quality: Standard 3, Fine 15, Legendary 60 gold. Worn
   items don't sell.
 - A quest's XP is the party's total: each member gains the total ÷ party size, rounded down, but at least 1. A

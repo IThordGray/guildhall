@@ -1,4 +1,4 @@
-[gd_resource type="Theme" load_steps=76 format=3]
+[gd_resource type="Theme" load_steps=75 format=3]
 
 [ext_resource type="FontFile" path="res://assets/fonts/ibmplexsans/IBMPlexSans.ttf" id="1_sans"]
 [ext_resource type="FontFile" path="res://assets/fonts/ibmplexmono/IBMPlexMono-Medium.ttf" id="2_mono"]
@@ -573,15 +573,6 @@ corner_radius_top_right = 22
 corner_radius_bottom_right = 22
 corner_radius_bottom_left = 22
 
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_level_up"]
-content_margin_left = 14.0
-content_margin_right = 14.0
-bg_color = Color(0.949, 0.7569, 0.3059, 1)
-corner_radius_top_left = 11
-corner_radius_top_right = 11
-corner_radius_bottom_right = 11
-corner_radius_bottom_left = 11
-
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_card_tight"]
 content_margin_left = 28.0
 content_margin_top = 17.0
@@ -770,12 +761,6 @@ default_font = ExtResource("1_sans")
 default_font_size = 42
 Alert/base_type = &"Label"
 Alert/colors/font_color = Color(0.9373, 0.4784, 0.3843, 1)
-AlertLink/base_type = &"GoldLink"
-AlertLink/colors/font_color = Color(0.9373, 0.4784, 0.3843, 1)
-AlertLink/colors/font_focus_color = Color(0.9373, 0.4784, 0.3843, 1)
-AlertLink/colors/font_hover_color = Color(0.9373, 0.4784, 0.3843, 1)
-AlertLink/colors/font_hover_pressed_color = Color(0.9373, 0.4784, 0.3843, 1)
-AlertLink/colors/font_pressed_color = Color(0.9373, 0.4784, 0.3843, 1)
 AlertSmall/base_type = &"Alert"
 AlertSmall/font_sizes/font_size = 28
 AlertTitle/base_type = &"RowTitle"
@@ -932,9 +917,6 @@ OwnBar/base_type = &"ProgressBar"
 OwnBar/styles/background = SubResource("StyleBoxFlat_bar_track")
 OwnBar/styles/fill = SubResource("StyleBoxFlat_bar_own")
 Label/colors/font_color = Color(0.9451, 0.9216, 0.9569, 1)
-LevelUp/base_type = &"Badge"
-LevelUp/font_sizes/font_size = 28
-LevelUp/styles/normal = SubResource("StyleBoxFlat_level_up")
 ListRow/base_type = &"Button"
 ListRow/styles/disabled = SubResource("StyleBoxEmpty_list_row")
 ListRow/styles/focus = SubResource("StyleBoxEmpty_list_row")
