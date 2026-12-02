@@ -1,4 +1,4 @@
-[gd_scene load_steps=22 format=3]
+[gd_scene load_steps=23 format=3]
 
 [ext_resource type="Script" path="res://main.gd" id="1_main"]
 [ext_resource type="PackedScene" path="res://screens/quest_board.tscn" id="2_board"]
@@ -20,6 +20,7 @@
 [ext_resource type="PackedScene" path="res://screens/labyrinth.tscn" id="21_labyrinth"]
 [ext_resource type="PackedScene" path="res://screens/town.tscn" id="22_town"]
 [ext_resource type="PackedScene" path="res://screens/market.tscn" id="23_market"]
+[ext_resource type="PackedScene" path="res://screens/storeroom.tscn" id="24_storeroom"]
 
 [sub_resource type="ButtonGroup" id="ButtonGroup_tabs"]
 
@@ -103,6 +104,11 @@ visible = false
 layout_mode = 1
 
 [node name="Market" parent="Body" instance=ExtResource("23_market")]
+visible = false
+layout_mode = 1
+offset_bottom = -24.0
+
+[node name="Storeroom" parent="Body" instance=ExtResource("24_storeroom")]
 visible = false
 layout_mode = 1
 offset_bottom = -24.0

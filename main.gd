@@ -10,7 +10,8 @@ const RAIL_WIDTH_PX: float = 200.0
 const SIDE_MARGIN_PX: float = 44.0
 ## In landscape, the space between the screens and the window's top and bottom.
 const END_MARGIN_PX: float = 32.0
-## In landscape, the Armory, the swap pick and the Market are a centred column at most this wide.
+## In landscape, the Armory, the swap pick, the Market and the Storeroom are a centred column at
+## most this wide.
 const COLUMN_WIDTH_PX: float = 1100.0
 ## In landscape, the share of the body's width the quest board or the labyrinth takes; the party
 ## picker has the rest.
@@ -46,6 +47,7 @@ var _recruits: Recruits
 var _walk_ins: WalkIns
 var _goals: Goals
 var _market: Market
+var _storeroom: Storeroom
 ## The slot the Give it a job screen is open for.
 var _chosen_slot: String = ""
 ## What the confirmation sheet asks about: the damaged slot to restore, Hall.EXTENSION, UPGRADE,
@@ -57,6 +59,8 @@ var _leaving: String = ""
 var _item: String = ""
 ## The room UPGRADE upgrades.
 var _upgrading: String = ""
+## The Storeroom the Storeroom screen shows.
+var _storeroom_slot: String = ""
 ## The slot of the Market's stock BUY buys, and the item it showed when tapped: BUY buys only that.
 var _buy_slot: int = -1
 var _buying: String = ""
@@ -89,6 +93,7 @@ var _portrait_places: Dictionary[Control, Array] = {}
 @onready var _hall_view: HallView = $Body/HallView
 @onready var _town: TownScreen = $Body/Town
 @onready var _market_screen: MarketScreen = $Body/Market
+@onready var _storeroom_screen: StoreroomScreen = $Body/Storeroom
 @onready var _board: QuestBoard = $Body/QuestBoard
 @onready var _tab_bar: PanelContainer = $TabBar
 @onready var _tabs: BoxContainer = $TabBar/Tabs
@@ -123,6 +128,22 @@ func _ready() -> void:
 		_upgrading = slot
 		_confirm(UPGRADE))
 	_hall_view.reception_pressed.connect(_open_reception)
+	_hall_view.storeroom_pressed.connect(_open_storeroom)
+	_storeroom_screen.back_pressed.connect(_close_storeroom)
+	_storeroom_screen.upgrade_pressed.connect(func() -> void:
+		_upgrading = _storeroom_slot
+		_confirm(UPGRADE))
+	# The checkpoint before brings loot due by now home under the rules as they were.
+	_storeroom_screen.selling_set.connect(func(quality: String, sell: bool) -> void:
+		var now := _now()
+		_checkpoint(now)
+		_storeroom.set_selling(quality, sell)
+		_checkpoint(now))
+	_storeroom_screen.keep_upgrades_set.connect(func(on: bool) -> void:
+		var now := _now()
+		_checkpoint(now)
+		_storeroom.keep_upgrades = on
+		_checkpoint(now))
 	_hall_view.goals_card.claim_pressed.connect(_on_claim_pressed)
 	_hall_view.town_pressed.connect(_show_town.bind(true))
 	_town.hall_pressed.connect(_show_town.bind(false))
@@ -208,7 +229,7 @@ func _ready() -> void:
 	_test_speed.pressed.connect(_on_test_speed_pressed)
 	_start.continue_pressed.connect(_open_game)
 	_start.new_game_pressed.connect(_on_new_game)
-	for part: Control in [_tab_bar, _body, _board, _labyrinth, _roster, _adventurer, _armory, _reception, _swap_pick, _convert_panel, _picker, _market_screen]:
+	for part: Control in [_tab_bar, _body, _board, _labyrinth, _roster, _adventurer, _armory, _reception, _swap_pick, _convert_panel, _picker, _market_screen, _storeroom_screen]:
 		_portrait_places[part] = [
 			Vector4(part.anchor_left, part.anchor_top, part.anchor_right, part.anchor_bottom),
 			Vector4(part.offset_left, part.offset_top, part.offset_right, part.offset_bottom),
@@ -239,6 +260,7 @@ func _open_game() -> void:
 	_walk_ins = WalkIns.load_or_start(save_path)
 	_goals = Goals.load_or_start(save_path)
 	_market = Market.load_or_start(save_path)
+	_storeroom = Storeroom.load_or_start(save_path)
 	# What the Reception gives the guild depends on the hall the save holds; the stash's size
 	# follows the hall at each checkpoint.
 	_quest_board.reception_slots = _hall.reception("board_slots")
@@ -290,6 +312,9 @@ func _checkpoint(now: int) -> void:
 	_hall.checkpoint(now)
 	_dispatch.adventurers.gear.stash_cap = _hall.stash_cap(now)
 	_dispatch.kitchen_tiers = _hall.tier_times("kitchen")
+	# Without a finished Storeroom its rules don't apply. One can't be taken down, and its rules
+	# can't be changed before it is finished, so they apply from then on, away as when watching.
+	_dispatch.storeroom = _storeroom if _hall.rooms_done("storeroom", now) > 0 else null
 	Auto.checkpoint(_dispatch, _quest_board, now, _hall.added_at("board_slots"), _hall.tier_times("infirmary"), _hall.tier_times("map_room"), _hall.tier_times("quest_hall"), _hall.rank, _goals.is_unlocked(Goals.AUTO), _hall.ranked_at.get("C", -1))
 	_goals.count_home(_dispatch)
 	_recruits.refill(_dispatch.adventurers, now, _hall.added_at("candidate_slots"), _walk_ins.waiting_name(), _hall.ranked_at.get("E", -1))
@@ -304,6 +329,7 @@ func _checkpoint(now: int) -> void:
 	_walk_ins.write(file)
 	_goals.write(file)
 	_market.write(file)
+	_storeroom.write(file)
 	if file.save(save_path) != OK:
 		push_error("Could not save to " + save_path)
 	_gold_label.text = str(_gold.amount)
@@ -332,6 +358,8 @@ func _checkpoint(now: int) -> void:
 		_show_adventurer(now)
 	if _armory.visible:
 		_armory.show_gear(_dispatch.adventurers)
+	if _storeroom_screen.visible:
+		_storeroom_screen.show_storeroom(_storeroom, _hall, _storeroom_slot, _dispatch, _dispatch.outings.size(), now)
 	if _reception.visible:
 		_reception.show_guild(_hall, _dispatch, now)
 	if _swap_pick.visible:
@@ -506,6 +534,22 @@ func _open_reception() -> void:
 
 func _close_reception() -> void:
 	_reception.hide()
+	_hall_view.show()
+
+
+# Opens the Storeroom `slot`, counting what its rules sold from what the player had seen, which is
+# now all of it.
+func _open_storeroom(slot: String) -> void:
+	_storeroom_slot = slot
+	_storeroom_screen.open(Vector2i(_storeroom.seen_items, _storeroom.seen_gold))
+	_storeroom.see(_dispatch.sold_items, _dispatch.sold_gold)
+	_hall_view.hide()
+	_storeroom_screen.show()
+	_checkpoint(_now())
+
+
+func _close_storeroom() -> void:
+	_storeroom_screen.hide()
 	_hall_view.show()
 
 
@@ -781,6 +825,7 @@ func _on_tab_pressed(tab: BaseButton) -> void:
 	_hall_view.visible = hall_tab and not _in_town
 	_town.visible = hall_tab and _in_town
 	_market_screen.hide()
+	_storeroom_screen.hide()
 	_roster.hide()
 	_adventurer.hide()
 	_armory.hide()
@@ -823,6 +868,7 @@ func _lay_out() -> void:
 	_labyrinth.set_landscape(landscape)
 	_town.set_landscape(landscape)
 	_market_screen.set_landscape(landscape)
+	_storeroom_screen.set_landscape(landscape)
 	if not landscape:
 		for part: Control in _portrait_places:
 			_place(part, _portrait_places[part][0], _portrait_places[part][1])
@@ -836,7 +882,7 @@ func _lay_out() -> void:
 		_place(_reception, full, Vector4.ZERO)
 		# Where the Adventurer screen keeps its left column.
 		_place(_roster, Vector4(0, 0, Adventurer.SIDE_SHARE, 1), Vector4(0, 0, -Adventurer.SIDE_GAP_PX / 2, 0))
-		for column: Control in [_armory, _swap_pick, _convert_panel, _market_screen]:
+		for column: Control in [_armory, _swap_pick, _convert_panel, _market_screen, _storeroom_screen]:
 			_place(column, Vector4(0.5, 0, 0.5, 1), Vector4(-COLUMN_WIDTH_PX / 2, 0, COLUMN_WIDTH_PX / 2, 0))
 		_place(_picker, Vector4(BOARD_SHARE, 0, 1, 1), Vector4(SIDE_MARGIN_PX / 2, 0, 0, 0))
 	_show_with_picker(_picker_from, _picker_from.visible or _picker.visible)

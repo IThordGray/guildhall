@@ -105,6 +105,10 @@ var injury_lengths: Dictionary[String, int] = {}
 ## brought, for good.
 var sold_items: int = 0
 var sold_gold: int = 0
+## The rules of the guild's finished Storeroom, which loot coming home follows (`stow_loot`); null
+## without one, when all loot is kept as before. Not saved here: whoever runs the game sets it from
+## the hall before each checkpoint, as with `kitchen_tiers`.
+var storeroom: Storeroom = null
 ## The guild's gold, which a returning party's reward goes into. Whoever loads the game sets it to
 ## the guild's own Gold before the first checkpoint.
 var gold: Gold = Gold.new(0)
@@ -777,8 +781,14 @@ func _bring_home(outing: Dictionary) -> void:
 
 ## Puts `item`, loot coming home, into the stash; when the stash is full, the worst of the stash and
 ## `item` is sold into `gold` instead (Gear.stow_or_sell) and counted in `sold_items` and
-## `sold_gold`. Loot never waits.
+## `sold_gold`. Loot never waits. An item `storeroom`'s rules sell (Storeroom.sells) is sold at its
+## price at once instead, and counted the same way.
 func stow_loot(item: String) -> void:
+	if storeroom != null and storeroom.sells(item, adventurers.gear):
+		gold.amount += Gear.price(item)
+		sold_items += 1
+		sold_gold += Gear.price(item)
+		return
 	var sold := adventurers.gear.stow_or_sell(item, gold)
 	if not sold.is_empty():
 		sold_items += 1

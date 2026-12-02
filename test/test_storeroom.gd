@@ -1,0 +1,233 @@
+extends GutTest
+
+const Fixtures := preload("res://test/fixtures.gd")
+const SAVE_PATH: String = "user://test_storeroom_save.cfg"
+const EVERYONE: PackedStringArray = ["bram", "ilse", "tobin", "maren"]
+
+## Loot as it arrives in the tests below: Standard, Fine and Legendary, some of it upgrades for Bram
+## alone (moss hood, belt) and some not (pointed hat, red tunic).
+const ARRIVING: PackedStringArray = ["pointed_hat", "night_cloak", "moss_hood", "chapel_plate", "red_tunic", "belt", "goblin_shield", "sash"]
+
+
+func after_each() -> void:
+	DirAccess.remove_absolute(SAVE_PATH)
+
+
+# A guild of `members`, each in their starter gear, at 1_000.
+func _guild(members: PackedStringArray) -> Dispatch:
+	var dispatch := Dispatch.new(1_000)
+	dispatch.adventurers = Adventurers.new(members)
+	return dispatch
+
+
+# Rules selling `qualities`, with Keep upgrades `keep_upgrades`.
+func _rules(qualities: Array[String], keep_upgrades: bool) -> Storeroom:
+	var rules := Storeroom.new()
+	for quality: String in qualities:
+		rules.set_selling(quality, true)
+	rules.keep_upgrades = keep_upgrades
+	return rules
+
+
+# A seed with which Bram alone on Rats in the cellar brings an item of `quality`.
+func _seed_bringing(dispatch: Dispatch, quality: String) -> int:
+	var luck := dispatch.party_stat(["bram"], "luck")
+	for roll_seed: int in 100_000:
+		var item := Gear.loot(roll_seed, "F", luck)
+		if not item.is_empty() and Gear.ITEMS[item]["quality"] == quality:
+			return roll_seed
+	fail_test("no seed found")
+	return -1
+
+
+# The stash, gold held and what was sold of `dispatch`, once each of `items` has arrived.
+func _after_arriving(dispatch: Dispatch, items: PackedStringArray) -> Array:
+	for item: String in items:
+		dispatch.stow_loot(item)
+	return [dispatch.adventurers.gear.stash, dispatch.gold.amount, dispatch.sold_items, dispatch.sold_gold]
+
+
+func test_the_rules_default_to_keep_standard_keep_fine_and_keep_upgrades_on_so_loot_arrives_exactly_as_without_a_storeroom() -> void:
+	var defaults := Storeroom.new()
+	assert_eq(defaults.selling, PackedStringArray())
+	assert_true(defaults.keep_upgrades)
+	var without := _guild(["bram"])
+	without.adventurers.gear.stash_cap = 3
+	var with_defaults := _guild(["bram"])
+	with_defaults.adventurers.gear.stash_cap = 3
+	with_defaults.storeroom = defaults
+	var kept := _after_arriving(with_defaults, ARRIVING)
+	assert_eq(kept, _after_arriving(without, ARRIVING))
+	# The stash filled and the full-stash rule sold the rest.
+	assert_eq(kept[0].size(), 3)
+	assert_eq(kept[2], ARRIVING.size() - 3)
+
+
+func test_an_item_is_an_upgrade_when_its_bonus_total_beats_what_at_least_one_adventurer_wears_in_that_slot_an_empty_slot_counting_as_0() -> void:
+	# Bram wears an iron cap (+1) and Tobin a scout's hood (+1); nobody wears a belt; Bram's tunic is +1.
+	var gear := Adventurers.new(["bram", "tobin"]).gear
+	assert_true(Storeroom.is_upgrade("moss_hood", gear))
+	assert_false(Storeroom.is_upgrade("pointed_hat", gear))
+	assert_true(Storeroom.is_upgrade("sash", gear))
+	assert_false(Storeroom.is_upgrade("red_tunic", gear))
+	# Better than what one wears is enough, though the other wears better.
+	gear.worn["tobin"]["head"] = "goblin_bone_helm"
+	assert_true(Storeroom.is_upgrade("moss_hood", gear))
+	gear.worn["bram"]["head"] = "goblin_bone_helm"
+	assert_false(Storeroom.is_upgrade("moss_hood", gear))
+
+
+func test_loot_a_rule_sells_is_sold_on_return_at_its_armory_price_and_counted_though_the_stash_has_room() -> void:
+	var dispatch := _guild(["bram"])
+	dispatch.storeroom = _rules(["Standard"], false)
+	var stash := dispatch.adventurers.gear.stash.duplicate()
+	assert_true(dispatch.send("rats", Fixtures.party(dispatch, ["bram"]), _seed_bringing(dispatch, "Standard"), 1_000))
+	dispatch.checkpoint(1_002)
+	assert_eq(dispatch.adventurers.gear.stash, stash)
+	assert_eq([dispatch.sold_items, dispatch.sold_gold], [1, 3])
+	# Its price is gold held, not gold earned.
+	assert_eq(dispatch.gold.amount - dispatch.gold.earned, 3)
+	# Fine, which the rules keep, goes into the stash.
+	var fine_seed := _seed_bringing(dispatch, "Fine")
+	assert_true(dispatch.send("rats", Fixtures.party(dispatch, ["bram"]), fine_seed, 2_000))
+	dispatch.checkpoint(2_002)
+	assert_eq(dispatch.adventurers.gear.stash.size(), stash.size() + 1)
+	assert_eq(dispatch.adventurers.gear.stash[-1], Gear.loot(fine_seed, "F", dispatch.party_stat(["bram"], "luck")))
+	assert_eq([dispatch.sold_items, dispatch.sold_gold], [1, 3])
+
+
+func test_with_keep_upgrades_on_an_upgrade_of_a_sold_quality_is_kept_a_non_upgrade_sold_and_legendary_always_kept() -> void:
+	var dispatch := _guild(["bram"])
+	dispatch.storeroom = _rules(["Standard", "Fine"], true)
+	var after := _after_arriving(dispatch, ARRIVING)
+	# Moss hood (+2 over his cap), belt and sash (nothing worn there), goblin shield (+3 over his
+	# round shield) and night cloak (nothing on his back) are upgrades; the chapel plate is Legendary.
+	assert_eq(after[0], PackedStringArray(["night_cloak", "moss_hood", "chapel_plate", "belt", "goblin_shield", "sash"]))
+	# The pointed hat and red tunic, no better than his, are sold.
+	assert_eq(after.slice(1), [3 + 3, 2, 6])
+	# With Keep upgrades off, only the Legendary stays.
+	var off := _guild(["bram"])
+	off.storeroom = _rules(["Standard", "Fine"], false)
+	assert_eq(_after_arriving(off, ARRIVING)[0], PackedStringArray(["chapel_plate"]))
+	assert_eq(off.sold_items, ARRIVING.size() - 1)
+
+
+func test_a_kept_item_still_goes_through_the_full_stash_rule() -> void:
+	# Standard sells; a Fine item arriving to a stash full of Standard items is kept, and the oldest
+	# Standard in the stash is sold to make room, as without a Storeroom.
+	var dispatch := _guild(["bram"])
+	dispatch.storeroom = _rules(["Standard"], false)
+	dispatch.adventurers.gear.stash_cap = 2
+	dispatch.adventurers.gear.stash = PackedStringArray(["iron_cap", "sash"])
+	dispatch.stow_loot("night_cloak")
+	assert_eq(dispatch.adventurers.gear.stash, PackedStringArray(["sash", "night_cloak"]))
+	assert_eq([dispatch.sold_items, dispatch.sold_gold], [1, 3])
+
+
+func test_the_rules_and_what_the_player_has_seen_sold_survive_save_and_load_and_a_save_from_before_gets_the_defaults() -> void:
+	var rules := _rules(["Fine"], false)
+	rules.see(4, 30)
+	var file := ConfigFile.new()
+	rules.write(file)
+	assert_eq(file.save(SAVE_PATH), OK)
+	var loaded := Storeroom.load_or_start(SAVE_PATH)
+	assert_eq(loaded.selling, PackedStringArray(["Fine"]))
+	assert_false(loaded.keep_upgrades)
+	assert_eq([loaded.seen_items, loaded.seen_gold], [4, 30])
+	# Back to Keep, saved too.
+	loaded.set_selling("Fine", false)
+	var again := ConfigFile.new()
+	loaded.write(again)
+	assert_eq(again.save(SAVE_PATH), OK)
+	assert_eq(Storeroom.load_or_start(SAVE_PATH).selling, PackedStringArray())
+	# A save from before the Storeroom's rules.
+	var old := ConfigFile.new()
+	old.set_value("dispatch", "checked_at", 1_000)
+	assert_eq(old.save(SAVE_PATH), OK)
+	var from_old := Storeroom.load_or_start(SAVE_PATH)
+	assert_eq(from_old.selling, PackedStringArray())
+	assert_true(from_old.keep_upgrades)
+	assert_eq([from_old.seen_items, from_old.seen_gold], [0, 0])
+
+
+# --- Away ---
+
+
+# Bram and Tobin on Safe and Ilse and Maren on Bold from 1_000 with a fresh board of three slots and
+# room in the stash for everything, their rules `rules`.
+func _two_auto_parties(rules: Storeroom) -> Array:
+	# The same party names each time.
+	seed(7)
+	var dispatch := _guild(EVERYONE)
+	var parties := dispatch.adventurers.parties
+	assert_true(parties.move("ilse", Parties.NEW_PARTY, dispatch))
+	assert_true(parties.move("maren", parties.party_of("ilse"), dispatch))
+	parties.set_auto(parties.party_of("bram"), true)
+	parties.set_auto(parties.party_of("ilse"), true)
+	parties.set_mode(parties.party_of("ilse"), Parties.BOLD)
+	dispatch.adventurers.gear.stash_cap = 100_000
+	dispatch.storeroom = rules
+	var board := Board.new()
+	board.reception_slots = 3
+	board.refill(dispatch, 1_000, PackedInt64Array())
+	return [dispatch, board]
+
+
+func _saved(dispatch: Dispatch, board: Board) -> String:
+	var file := ConfigFile.new()
+	dispatch.gold.write(file)
+	dispatch.write(file)
+	board.write(file)
+	return file.encode_to_text()
+
+
+# Whether `stash` holds anything but Legendary items.
+func _holds_below_legendary(stash: PackedStringArray) -> bool:
+	for item: String in stash:
+		if Gear.ITEMS[item]["quality"] != "Legendary":
+			return true
+	return false
+
+
+func test_with_rules_set_to_sell_one_checkpoint_after_hours_away_gives_exactly_what_checkpointing_every_second_gives() -> void:
+	var end := 1_000 + Auto.REPLAY_SECONDS
+	var away: Array = _two_auto_parties(_rules(["Standard", "Fine"], false))
+	Auto.checkpoint(away[0], away[1], end, PackedInt64Array())
+	var once := _saved(away[0], away[1])
+	var watched: Array = _two_auto_parties(_rules(["Standard", "Fine"], false))
+	for second: int in range(1_000, end + 1):
+		Auto.checkpoint(watched[0], watched[1], second, PackedInt64Array())
+	assert_eq(_saved(watched[0], watched[1]), once)
+	# What Auto's quests brought, the rules sold as it arrived.
+	var dispatch: Dispatch = watched[0]
+	assert_gt(dispatch.sold_items, 10)
+	assert_false(_holds_below_legendary(dispatch.adventurers.gear.stash))
+
+
+func test_with_rules_set_to_sell_a_long_absence_sells_the_averaged_loot_and_settles_the_same_whatever_the_global_generator_gives() -> void:
+	var end := 1_000 + 7 * 86_400
+	var results: Array[String] = []
+	var dispatch: Dispatch
+	for global_seed: int in [1, 2]:
+		var guild: Array = _two_auto_parties(_rules(["Standard", "Fine"], false))
+		dispatch = guild[0]
+		seed(global_seed)
+		Auto.checkpoint(dispatch, guild[1], end, PackedInt64Array())
+		results.append(_saved(dispatch, guild[1]))
+	assert_eq(results[0], results[1])
+	# The same absence with the defaults keeps all it brings: the rules sold every item of it but the
+	# Legendary ones, at their prices.
+	var guild: Array = _two_auto_parties(Storeroom.new())
+	var kept: Dispatch = guild[0]
+	Auto.checkpoint(kept, guild[1], end, PackedInt64Array())
+	assert_eq(kept.sold_items, 0)
+	var legendary := PackedStringArray()
+	var gold := 0
+	for item: String in kept.adventurers.gear.stash:
+		if Gear.ITEMS[item]["quality"] == "Legendary":
+			legendary.append(item)
+		else:
+			gold += Gear.price(item)
+	assert_eq(dispatch.adventurers.gear.stash, legendary)
+	assert_eq([dispatch.sold_items, dispatch.sold_gold], [kept.adventurers.gear.stash.size() - legendary.size(), gold])
+	assert_gt(dispatch.sold_items, 100)

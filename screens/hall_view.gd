@@ -13,6 +13,8 @@ signal collect_pressed(slot: String)
 signal extend_pressed
 ## The player tapped the finished room `slot`, to upgrade it to its next tier.
 signal upgrade_pressed(slot: String)
+## The player tapped the finished Storeroom `slot`, to open it.
+signal storeroom_pressed(slot: String)
 ## The player tapped the Reception, to see the guild's rank.
 signal reception_pressed
 ## The player switched to the town, in the hall's place.
@@ -385,7 +387,8 @@ class Room extends Control:
 	## The icon for `kind`, centred on the room; hidden when `kind` has none (ICONS, or "upgrade").
 	var icon: TextureRect
 	## What can be done here: a key of ICONS, "reception" (opens the Reception on a tap, with no
-	## icon; with "crest" it opens it too), or "" for nothing.
+	## icon; with "crest" it opens it too), "storeroom" (opens the Storeroom on a tap, with no icon;
+	## a Storeroom's "upgrade" opens it too), or "" for nothing.
 	var kind: String = ""
 	## What a tap anywhere on the room does: emits the signal for `kind`, or nothing.
 	var action: Callable
@@ -561,8 +564,11 @@ func _show_room(room: Room, slot: String, state: Hall.State, hall: Hall, now: in
 				if held > 0:
 					kind = "collect"
 			# Short gold or a busy builder still shows it, and the card says why.
-			if kind.is_empty() and not building and hall.rank_allows_upgrade(slot, now):
+			if kind.is_empty() and offers_upgrade(hall, slot, now):
 				kind = "upgrade"
+			# A Storeroom opens on a tap, its rules there, with its upgrade icon as any room's.
+			if kind.is_empty() and type == "storeroom":
+				kind = "storeroom"
 		Hall.State.RESTORED:
 			kind = "job"
 			look = Look.EMPTY
@@ -594,7 +600,9 @@ func _show_room(room: Room, slot: String, state: Hall.State, hall: Hall, now: in
 			"build":
 				room.action = extend_pressed.emit if slot == STAIRS else restore_pressed.emit.bind(slot)
 			"upgrade":
-				room.action = upgrade_pressed.emit.bind(slot)
+				room.action = (storeroom_pressed if type == "storeroom" else upgrade_pressed).emit.bind(slot)
+			"storeroom":
+				room.action = storeroom_pressed.emit.bind(slot)
 			"job":
 				room.action = job_pressed.emit.bind(slot)
 			"collect":
@@ -609,6 +617,12 @@ func _show_room(room: Room, slot: String, state: Hall.State, hall: Hall, now: in
 		# Its neighbours too: whether their doorways into it are open depends on its look.
 		for other: Room in _rooms.values():
 			other.queue_redraw()
+
+
+## Whether the finished room `slot` offers its upgrade at `now`: its rank allows its next tier and
+## it is not being upgraded. Short gold or a builder busy elsewhere still offers it; the card says why.
+static func offers_upgrade(hall: Hall, slot: String, now: int) -> bool:
+	return not (slot == hall.building and hall.seconds_left(now) > 0) and hall.rank_allows_upgrade(slot, now)
 
 
 ## `slot`'s name in `hall` until it is given a job.
