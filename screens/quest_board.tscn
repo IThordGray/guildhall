@@ -87,12 +87,6 @@ size_flags_horizontal = 3
 theme_type_variation = &"SectionAlert"
 text = "0"
 
-[node name="Done" type="Button" parent="Scroll/Box/NeedsYouHeader"]
-visible = false
-layout_mode = 2
-theme_type_variation = &"GoldLink"
-text = "Done"
-
 [node name="NeedsYou" type="VBoxContainer" parent="Scroll/Box"]
 visible = false
 layout_mode = 2

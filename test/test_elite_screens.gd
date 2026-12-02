@@ -345,48 +345,31 @@ func test_a_party_home_from_a_failed_elite_adds_a_fell_row_per_death_counted_on_
 	assert_false(badge.visible)
 	_kill(PAIR, PAIR)
 	await _tab("Quests")
-	# Their gear filled the stash, so the elite's loot waits too, its party named by nobody.
-	var shown := _needs_you_rows()
-	assert_eq(shown.slice(0, 2), [["B", "Bram fell", CRYPT, "OK"], ["T", "Tobin fell", CRYPT, "OK"]])
-	assert_eq(shown.size(), 3)
-	assert_eq(shown[2][0], "Stash full")
+	# Their gear filled the stash, so the elite's loot found it full and something was sold: no row
+	# for that, only the deaths.
+	assert_eq((main.get("_dispatch") as Dispatch).sold_items, 1)
+	assert_eq(_needs_you_rows(), [["B", "Bram fell", CRYPT, "OK"], ["T", "Tobin fell", CRYPT, "OK"]])
 	assert_true(badge.visible)
-	assert_eq(badge.text, "3")
-	assert_eq(count.text, "3")
+	assert_eq(badge.text, "2")
+	assert_eq(count.text, "2")
 	# A tap anywhere on a row clears it, and only it, for good.
 	_tap(_middle_of(rows.get_child(0) as Control))
 	await wait_process_frames(2)
-	assert_eq(_needs_you_rows()[0], ["T", "Tobin fell", CRYPT, "OK"])
-	assert_eq(_needs_you_rows().size(), 2)
-	assert_eq(badge.text, "2")
+	assert_eq(_needs_you_rows(), [["T", "Tobin fell", CRYPT, "OK"]])
+	assert_eq(badge.text, "1")
 	var saved := Dispatch.load_or_start(SAVE_PATH, _now())
 	assert_eq(saved.fallen.size(), 2)
 	assert_eq(saved.unseen_fallen(), PackedInt32Array([1]))
-	assert_eq(saved.needs_you_count(), 2)
+	assert_eq(saved.needs_you_count(), 1)
 	_tap(_middle_of(rows.get_child(0) as Control))
 	await wait_process_frames(2)
-	assert_eq(_needs_you_rows().size(), 1)
-	assert_eq(_needs_you_rows()[0][0], "Stash full")
-	assert_eq(badge.text, "1")
-	assert_eq(count.text, "1")
+	assert_eq(_needs_you_rows().size(), 0)
+	assert_false(badge.visible)
+	assert_false(count.is_visible_in_tree())
 	var loaded := Dispatch.load_or_start(SAVE_PATH, _now())
 	assert_eq(loaded.fallen.size(), 2)
 	assert_eq(loaded.unseen_fallen(), PackedInt32Array())
-	assert_eq(loaded.needs_you_count(), 1)
-
-
-func test_loot_waiting_whose_party_is_all_dead_shows_with_no_names() -> void:
-	var board := (load("res://screens/quest_board.tscn") as PackedScene).instantiate() as QuestBoard
-	_layer.add_child(board)
-	_dispatch.adventurers.gear.stash = PackedStringArray(["belt"])
-	_dispatch.waiting_loot.append({"quest": "elite_2", "party": PAIR, "item": "goblin_bone_helm"})
-	_dispatch.adventurers.remove("bram")
-	_dispatch.adventurers.remove("tobin")
-	board.show_board(Board.new(), _dispatch, 1_000)
-	var rows := board.get_node("Scroll/Box/NeedsYou")
-	assert_eq(_shown_texts(rows.get_child(0)), ["Stash full", CRYPT + " brought Goblin-bone helm", "Decide ›"] as Array[String])
-	(rows.get_child(0).find_children("*", "Button", true, false).filter(func(button: Button) -> bool: return button.text == "Decide ›")[0] as Button).pressed.emit()
-	assert_eq(_shown_texts(rows.get_child(0)).slice(0, 2), ["Stash full", CRYPT] as Array[String])
+	assert_eq(loaded.needs_you_count(), 0)
 
 
 # Turns the window wider than tall when `landscape`, else taller than wide.
@@ -440,24 +423,6 @@ func test_if_the_adventurer_on_screen_dies_the_roster_shows_instead_in_portrait_
 	assert_true(roster.visible)
 	assert_eq(_shown_name(), "Ilse")
 	assert_eq(_marked_rows().size(), 1)
-
-
-func test_if_the_adventurer_whose_level_up_shows_dies_continue_shows_the_roster() -> void:
-	var main := _new_game()
-	var dispatch := main.get("_dispatch") as Dispatch
-	var roster := main.get_node("Body/Roster") as Control
-	var adventurer := main.get_node("Body/Adventurer") as Control
-	var level_up := main.get_node("Body/LevelUp") as LevelUp
-	dispatch.adventurers.xp["bram"] = dispatch.adventurers.xp_needed("bram")
-	await _tab("Roster")
-	main.call("_open_adventurer", "bram", roster)
-	main.call("_on_level_up_pressed", "bram")
-	assert_true(level_up.visible)
-	_kill(PAIR, ["bram"])
-	level_up.continue_pressed.emit()
-	assert_false(level_up.visible)
-	assert_false(adventurer.visible)
-	assert_true(roster.visible)
 
 
 func test_if_everyone_dies_no_screen_crashes_and_the_roster_shows_with_no_one_selected_in_portrait_and_landscape() -> void:

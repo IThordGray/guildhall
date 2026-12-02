@@ -119,6 +119,8 @@ func test_a_stint_gives_up_to_20_xp_at_tier_1_and_40_at_tiers_2_and_3_still_1_xp
 	var gold := Gold.new(10_000)
 	var hall := _hall_with_room("training_room", gold)
 	var dispatch := _guild(1_005)
+	# Level 10, whose next level needs 450 XP, so all the XP stays banked.
+	dispatch.adventurers.levels["bram"] = 10
 	assert_true(dispatch.train("bram", hall.training_places(1_005), 1_005))
 	assert_eq(dispatch.training_xp("bram", 1_245, hall.stint_xp(1_245)), 20)
 	assert_eq(dispatch.training_seconds_left("bram", 1_005, hall.stint_xp(1_005)), 120)

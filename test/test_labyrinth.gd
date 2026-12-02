@@ -102,6 +102,9 @@ func test_a_success_on_a_floor_explores_20_percent_brings_3_of_its_material_and_
 	var gold := _dispatch.gold.amount
 	var stash := _dispatch.adventurers.gear.stash.size()
 	var roll_seed := _seed("floor_1", PAIR, true)
+	# Level 10, whose next level needs 450 XP, so the XP stays banked.
+	for adventurer: String in PAIR:
+		_dispatch.adventurers.levels[adventurer] = 10
 	assert_true(_dispatch.send("floor_1", PAIR, roll_seed, 1_000))
 	var outing: Dictionary = _dispatch.outings[0].duplicate(true)
 	_dispatch.checkpoint(1_059)

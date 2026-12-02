@@ -2,17 +2,17 @@ class_name Auto
 extends RefCounted
 
 ## Parties with Auto on (Parties.auto) keep questing by themselves. Such a party is ready the moment
-## every member is home, at full health, not injured, not training and has no loot waiting; then it
-## takes the board quest its rank allows that pays the most gold among those whose shown chance's low
-## end (Dispatch.chance_range) is at least LOWEST_LOW_END for its mode, ties going to the higher low
-## end, then the earlier slot. With none, it waits and tries again whenever the board changes or it
-## is ready again. A party whose Elite is on too (Parties.elite_auto) also weighs, by the same rule,
-## the elite expedition open at that moment (Dispatch.open_elites), which can kill; only the first
-## such party ready takes it. It all happens in `checkpoint`, from saved timestamps alone: the last
+## every member is home, at full health, not injured and not training; then it takes the board quest
+## its rank allows that pays the most gold among those whose shown chance's low end
+## (Dispatch.chance_range) is at least LOWEST_LOW_END for its mode, ties going to the higher low end,
+## then the earlier slot. With none, it waits and tries again whenever the board changes or it is
+## ready again. A party whose Elite is on too (Parties.elite_auto) also weighs, by the same rule, the
+## elite expedition open at that moment (Dispatch.open_elites), which can kill; only the first such
+## party ready takes it. It all happens in `checkpoint`, from saved timestamps alone: the last
 ## REPLAY_SECONDS of an absence give the same as watching, and anything before them is settled by
-## averages that track what playing gives, and the board drawn afresh, so a long absence stays
-## quick. The averages never take an elite: the windows that open and close before the last
-## REPLAY_SECONDS pass unseen.
+## averages that track what playing gives, level-ups included, and the board drawn afresh, so a long
+## absence stays quick. The averages never take an elite: the windows that open and close before the
+## last REPLAY_SECONDS pass unseen.
 
 ## The lowest low end of a quest's shown chance, in whole percent, a party with Auto on takes, by its
 ## mode (Parties.mode).
@@ -20,6 +20,13 @@ const LOWEST_LOW_END: Dictionary[String, int] = {Parties.SAFE: 70, Parties.BOLD:
 ## How much of an absence, up to its end, is played out exactly; what comes before is settled by
 ## averages (`_average`) (stand-in).
 const REPLAY_SECONDS: int = 3 * 3_600
+## The averages go in chunks, everyone taking the level-ups their XP is enough for after each and
+## each party re-planned with its new stats before the next, so a long absence grows parties about as
+## playing does. A chunk is LEVEL_UP_SECONDS (tuned against playing), or 1 / LEVEL_UP_SHARE of the
+## time already averaged once that is longer: each level needs more XP than the last, so level-ups
+## come ever slower, and a month away stays a few dozen chunks (stand-ins).
+const LEVEL_UP_SECONDS: int = 9_000
+const LEVEL_UP_SHARE: int = 4
 
 
 ## Brings `dispatch` and `board` up to `now`. An absence longer than REPLAY_SECONDS is first settled
@@ -65,11 +72,11 @@ static func checkpoint(dispatch: Dispatch, board: Board, now: int, quest_halls_d
 
 ## Seconds from `now` until the party with `id` is ready, as for an Auto party, whether its Auto is on
 ## or not: 0 when ready; the longest of its members' healing and injuries while that is all it waits
-## on; -1 while anyone is out, training or has loot waiting, which time alone doesn't end.
+## on; -1 while anyone is out or training, which time alone doesn't end.
 static func seconds_to_ready(dispatch: Dispatch, id: String, now: int) -> int:
 	var left := 0
 	for adventurer: String in dispatch.adventurers.parties.party(id)["members"]:
-		if not dispatch.quest_of(adventurer).is_empty() or dispatch.loot_waiting(adventurer) or dispatch.training.has(adventurer):
+		if not dispatch.quest_of(adventurer).is_empty() or dispatch.training.has(adventurer):
 			return -1
 		left = maxi(left, maxi(dispatch.seconds_to_full(adventurer, now), dispatch.injury_left(adventurer, now)))
 	return left
@@ -122,9 +129,10 @@ static func _next_change(dispatch: Dispatch, board: Board, now: int, rank_c_at: 
 # Brings `dispatch` and `board` up to `to` with no Auto send, so never an elite, whatever a party's
 # Elite (Parties.elite_auto): parties out come home as their quests
 # decide, at their own time; each Auto party's questing from its first ready moment on is settled by
-# `_average`, while Auto is `unlocked`, with the slower refill up to the moment the Quest hall
-# reaches Board.FAST_REFILL_TIER and the faster from then on; and the board is drawn afresh at `to`
-# (Board.redraw). The other arguments are as for `checkpoint`.
+# `_average`, while Auto is `unlocked`, in chunks (LEVEL_UP_SECONDS) each followed by every level-up
+# anyone's XP is enough for (Adventurers.level_up_all), with the slower refill up to the moment the
+# Quest hall reaches Board.FAST_REFILL_TIER and the faster from then on; and the board is drawn
+# afresh at `to` (Board.redraw). The other arguments are as for `checkpoint`.
 static func _settle(dispatch: Dispatch, board: Board, to: int, quest_halls_done: PackedInt64Array, infirmary_tiers: PackedInt64Array, map_room_tiers: PackedInt64Array, quest_hall_tiers: PackedInt64Array, guild_rank: String, unlocked: bool) -> void:
 	var parties := dispatch.adventurers.parties
 	var ready_at: Dictionary[String, int] = {}
@@ -149,16 +157,22 @@ static func _settle(dispatch: Dispatch, board: Board, to: int, quest_halls_done:
 	dispatch.checkpoint(to, infirmary_tiers)
 	var slots := board.reception_slots + quest_halls_done.size()
 	var fast_from := Board.fast_refill_from(quest_hall_tiers)
-	if fast_from < 0 or fast_from >= to:
-		_average(dispatch, slots, ready_at, to, infirmary_tiers, guild_rank, false)
-	else:
-		_average(dispatch, slots, ready_at, fast_from, infirmary_tiers, guild_rank, false)
-		# Questing on from then, but for a party its loot now waits on.
-		var ready_later: Dictionary[String, int] = {}
+	# What each chunk's whole numbers leave over, for the next (`_whole`).
+	var carry := {}
+	var first: int = to if ready_at.is_empty() else ready_at.values().min()
+	var since := first
+	while since < to:
+		var until := mini(to, since + maxi(LEVEL_UP_SECONDS, (since - first) / LEVEL_UP_SHARE))
+		# A chunk ends where the faster refill starts.
+		if fast_from > since and fast_from < until:
+			until = fast_from
+		var ready: Dictionary[String, int] = {}
 		for id: String in ready_at:
-			if seconds_to_ready(dispatch, id, to) >= 0:
-				ready_later[id] = maxi(ready_at[id], fast_from)
-		_average(dispatch, slots, ready_later, to, infirmary_tiers, guild_rank, true)
+			ready[id] = maxi(ready_at[id], since)
+		_average(dispatch, slots, ready, until, infirmary_tiers, guild_rank, fast_from >= 0 and since >= fast_from, carry)
+		for adventurer: String in dispatch.adventurers.roster:
+			dispatch.adventurers.level_up_all(adventurer)
+		since = until
 	board.redraw(dispatch, to, quest_halls_done, map_room_tiers, quest_hall_tiers, guild_rank)
 
 
@@ -173,13 +187,13 @@ static func _settle(dispatch: Dispatch, board: Board, to: int, quest_halls_done:
 # expected reputation rounded down (never taking it below 0), and each member their XP, each cycle's
 # as the Kitchen's tier then has it (Dispatch.kitchen_tiers), and their expected successes by quest
 # rank, each rounded down, and adds their tries,
-# revealing the quests tried. Its loot is the expected number of items, each drawn by a seed of the
-# party, its first ready moment and the cycle, put into the stash in time order across parties until
-# it is full; the first that doesn't fit waits for the player and ends that party's questing from
-# that cycle on. The averages deal no damage, so its
-# members, ready when they began, end home, at full health and uninjured; nobody is injured, dies or
-# levels up in them.
-static func _average(dispatch: Dispatch, slots: int, ready_at: Dictionary[String, int], to: int, infirmary_tiers: PackedInt64Array, guild_rank: String, fast_refill: bool) -> void:
+# revealing the quests tried; each a whole number with what earlier chunks left over in `carry`
+# (`_whole`). Its loot is the expected number of items, each drawn by a seed of the
+# party, its first ready moment and the cycle, put into the stash in time order across parties as a
+# return puts it (Dispatch.stow_loot), selling what is worst once it is full. The averages deal no
+# damage, so its members, ready when they began, end home, at full health and uninjured; nobody is
+# injured or dies in them.
+static func _average(dispatch: Dispatch, slots: int, ready_at: Dictionary[String, int], to: int, infirmary_tiers: PackedInt64Array, guild_rank: String, fast_refill: bool, carry: Dictionary) -> void:
 	var parties := dispatch.adventurers.parties
 	var takes := {}
 	var taken := {}
@@ -229,7 +243,7 @@ static func _average(dispatch: Dispatch, slots: int, ready_at: Dictionary[String
 			cycles += span
 			kitchen_cycles[Dispatch.tier_at(dispatch.kitchen_tiers, since)] += span
 			since = until
-		var plan := {"id": id, "start": start, "members": party["members"], "luck": dispatch.party_stat(party["members"], "luck"), "cycles": cycles, "share": {}, "quest": "", "gold": 0.0, "xp": 0.0, "drops": 0.0, "reputation": 0.0, "successes": {}}
+		var plan := {"id": id, "start": start, "members": party["members"], "luck": dispatch.party_stat(party["members"], "luck"), "cycles": cycles, "share": {}, "gold": 0.0, "xp": 0.0, "drops": 0.0, "reputation": 0.0, "successes": {}}
 		var share: Dictionary = plan["share"]
 		# It takes each quest as often as it comes up, and what it takes is gone for the parties
 		# after it.
@@ -250,49 +264,51 @@ static func _average(dispatch: Dispatch, slots: int, ready_at: Dictionary[String
 				xp_by_tier[tier] += share[quest] * take[quest]["xp"][tier]
 			var rank: String = Dispatch.QUESTS[quest]["rank"]
 			plan["successes"][rank] = plan["successes"].get(rank, 0.0) + share[quest] * take[quest]["chance"]
-			if plan["quest"] == "" or share[quest] > share[plan["quest"]]:
-				plan["quest"] = quest
 		# Each cycle's XP is as the Kitchen's tier then has it, averaged over the cycles.
 		for tier: int in xp_by_tier.size():
 			plan["xp"] += kitchen_cycles[tier] / cycles * xp_by_tier[tier]
 		plans.append(plan)
-	var gear := dispatch.adventurers.gear
-	# However the drops fall, no party's drop after the stash's room plus one is ever reached.
-	var room := maxi(0, gear.stash_cap - gear.stash.size())
 	# Each drop as [unix seconds, index in plans, cycle].
 	var drops: Array[Array] = []
 	for index: int in plans.size():
 		var plan := plans[index]
 		var cycles: float = plan["cycles"]
 		var per_cycle: float = plan["drops"]
-		for drop: int in range(1, mini(roundi(cycles * per_cycle), room + 1) + 1):
+		for drop: int in range(1, _whole(carry, plan["id"] + ":drops", cycles * per_cycle, false) + 1):
 			var cycle := mini(ceili(drop / per_cycle), ceili(cycles))
 			drops.append([plan["start"] + roundi(cycle * (to - plan["start"]) / cycles), index, cycle])
 	drops.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0] or (a[0] == b[0] and a[1] < b[1]))
 	for drop: Array in drops:
 		var plan := plans[drop[1]]
-		if plan.has("stopped"):
-			continue
-		var item := Gear.loot_item(hash([plan["id"], plan["start"], drop[2]]), plan["luck"])
-		if not gear.stow(item):
-			dispatch.waiting_loot.append({"quest": plan["quest"], "party": plan["members"], "item": item})
-			plan["cycles"] = float(drop[2])
-			plan["stopped"] = true
+		dispatch.stow_loot(Gear.loot_item(hash([plan["id"], plan["start"], drop[2]]), plan["luck"]))
 	for plan: Dictionary in plans:
 		var cycles: float = plan["cycles"]
-		dispatch.gold.earn(roundi(cycles * plan["gold"]))
-		dispatch.reputation = maxi(0, dispatch.reputation + floori(cycles * plan["reputation"]))
+		var id: String = plan["id"]
+		dispatch.gold.earn(_whole(carry, id + ":gold", cycles * plan["gold"], false))
+		dispatch.reputation = maxi(0, dispatch.reputation + _whole(carry, id + ":reputation", cycles * plan["reputation"], true))
 		for member: String in plan["members"]:
-			dispatch.adventurers.gain_xp(member, roundi(cycles * plan["xp"]))
+			dispatch.adventurers.gain_xp(member, _whole(carry, member + ":xp", cycles * plan["xp"], false))
 			for rank: String in plan["successes"]:
-				dispatch.adventurers.add_successes(member, rank, floori(cycles * plan["successes"][rank]))
+				dispatch.adventurers.add_successes(member, rank, _whole(carry, member + ":" + rank, cycles * plan["successes"][rank], true))
 		var share: Dictionary = plan["share"]
 		for quest: String in share:
-			var tried := roundi(cycles * share[quest])
+			var tried := _whole(carry, quest, cycles * share[quest], false)
 			if tried > 0:
 				dispatch.tries[quest] = int(dispatch.tries.get(quest, 0)) + tried
 				if not dispatch.unknown_challenges(quest).is_empty():
 					dispatch.revealed.append(quest)
+
+
+# `amount` plus what earlier chunks left over under `key` in `carry`, as a whole number: rounded down
+# when `down`, else to the nearest, and never below 0 for an `amount` that isn't. What is left over
+# stays in `carry` for the next chunk, so chunking never loses or adds a part.
+static func _whole(carry: Dictionary, key: String, amount: float, down: bool) -> int:
+	var total: float = carry.get(key, 0.0) + amount
+	var whole := floori(total) if down else roundi(total)
+	if amount >= 0.0:
+		whole = maxi(0, whole)
+	carry[key] = total - whole
+	return whole
 
 
 # The quests the party with `id` would take with Auto in a guild of `guild_rank`: those the board

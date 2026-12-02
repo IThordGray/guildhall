@@ -10,8 +10,7 @@ const RAIL_WIDTH_PX: float = 200.0
 const SIDE_MARGIN_PX: float = 44.0
 ## In landscape, the space between the screens and the window's top and bottom.
 const END_MARGIN_PX: float = 32.0
-## In landscape, Level up, the Armory, the swap pick and the Market are a centred column at most
-## this wide.
+## In landscape, the Armory, the swap pick and the Market are a centred column at most this wide.
 const COLUMN_WIDTH_PX: float = 1100.0
 ## In landscape, the share of the body's width the quest board or the labyrinth takes; the party
 ## picker has the rest.
@@ -25,10 +24,7 @@ const COLLECT_PULSE_SCALE: float = 1.3
 ## or swapping them for the walk-in.
 const DISMISS: String = "dismiss"
 const SWAP: String = "swap"
-## What the confirmation sheet asks about when it confirms selling `_item` from the stash to make
-## room for the loot waiting at `_loot`, letting that loot go, or selling `_item`.
-const SWAP_LOOT: String = "swap_loot"
-const LET_GO: String = "let_go"
+## What the confirmation sheet asks about when it confirms selling `_item` from the stash.
 const SELL: String = "sell"
 ## What the confirmation sheet asks about when it confirms upgrading the room `_upgrading`.
 const UPGRADE: String = "upgrade"
@@ -53,13 +49,11 @@ var _market: Market
 ## The slot the Give it a job screen is open for.
 var _chosen_slot: String = ""
 ## What the confirmation sheet asks about: the damaged slot to restore, Hall.EXTENSION, UPGRADE,
-## RANK_UP, DISMISS, SWAP, SWAP_LOOT, LET_GO, SELL, BUY or SELL_MATERIAL.
+## RANK_UP, DISMISS, SWAP, SELL, BUY or SELL_MATERIAL.
 var _confirming: String = ""
 ## The adventurer DISMISS or SWAP sends away.
 var _leaving: String = ""
-## Where the loot SWAP_LOOT stows or LET_GO lets go is in Dispatch.waiting_loot.
-var _loot: int = -1
-## The stash item SWAP_LOOT or SELL sells.
+## The stash item SELL sells.
 var _item: String = ""
 ## The room UPGRADE upgrades.
 var _upgrading: String = ""
@@ -77,8 +71,7 @@ var _shown_adventurer: String = ""
 ## someone new takes their place.
 var _shown_visitor: int = Roster.NO_VISITOR
 var _visitor_who: Dictionary = {}
-## The screen the Adventurer screen's Back returns to, the Roster; or the Quests screen while Level
-## up is open from it, which Continue then returns to.
+## The screen the Adventurer screen's Back returns to, the Roster.
 var _adventurer_from: Control
 ## The screen the party picker sends from and goes back to: the Quests board or the Labyrinth.
 var _picker_from: Control
@@ -105,7 +98,6 @@ var _portrait_places: Dictionary[Control, Array] = {}
 @onready var _walk_in_badge: Label = $TabBar/Tabs/Roster/Badge
 @onready var _roster: Roster = $Body/Roster
 @onready var _adventurer: Adventurer = $Body/Adventurer
-@onready var _level_up: LevelUp = $Body/LevelUp
 @onready var _armory: Armory = $Body/Armory
 @onready var _reception: Reception = $Body/Reception
 @onready var _swap_pick: SwapPick = $Body/SwapPick
@@ -150,9 +142,6 @@ func _ready() -> void:
 	_convert_panel.back_pressed.connect(_close_convert)
 	($TabBar/Tabs/Hall as Button).button_group.pressed.connect(_on_tab_pressed)
 	_board.send_pressed.connect(_on_send_pressed)
-	_board.swap_pressed.connect(_on_loot_swap_pressed)
-	_board.let_go_pressed.connect(_on_let_go_pressed)
-	_board.level_up_pressed.connect(_on_quests_level_up_pressed)
 	_board.fallen_seen.connect(func(index: int) -> void:
 		_dispatch.see_fallen(index)
 		_checkpoint(_now()))
@@ -204,7 +193,6 @@ func _ready() -> void:
 	_armory.back_pressed.connect(_on_armory_back)
 	_armory.sell_pressed.connect(_on_sell_pressed)
 	_adventurer.back_pressed.connect(_on_adventurer_back)
-	_adventurer.level_up_pressed.connect(_on_level_up_pressed)
 	_adventurer.promote_pressed.connect(_on_promote_pressed)
 	_adventurer.wear_pressed.connect(_on_wear_pressed)
 	_adventurer.take_off_pressed.connect(_on_take_off_pressed)
@@ -216,12 +204,11 @@ func _ready() -> void:
 	_adventurer.accept_pressed.connect(_on_accept_pressed)
 	_adventurer.turn_away_pressed.connect(_on_turn_away_pressed)
 	_adventurer.swap_pressed.connect(_on_swap_pressed)
-	_level_up.continue_pressed.connect(_on_level_up_continue)
 	_tick.timeout.connect(_on_tick)
 	_test_speed.pressed.connect(_on_test_speed_pressed)
 	_start.continue_pressed.connect(_open_game)
 	_start.new_game_pressed.connect(_on_new_game)
-	for part: Control in [_tab_bar, _body, _board, _labyrinth, _roster, _adventurer, _level_up, _armory, _reception, _swap_pick, _convert_panel, _picker, _market_screen]:
+	for part: Control in [_tab_bar, _body, _board, _labyrinth, _roster, _adventurer, _armory, _reception, _swap_pick, _convert_panel, _picker, _market_screen]:
 		_portrait_places[part] = [
 			Vector4(part.anchor_left, part.anchor_top, part.anchor_right, part.anchor_bottom),
 			Vector4(part.offset_left, part.offset_top, part.offset_right, part.offset_bottom),
@@ -279,8 +266,7 @@ func _arrive() -> void:
 	_clock.arrive(Time.get_unix_time_from_system())
 	var now := _now()
 	# A party back from its quest while the app was away needs nothing here: the checkpoint applies
-	# its outcome and pays it, and only loot that found the stash full waits on the Quests screen. A
-	# summary of a room restored or converted while away
+	# its outcome and pays it. A summary of a room restored or converted while away
 	# (Hall.finished_since_checkpoint(now)) goes here, before _checkpoint folds the absence in.
 	_checkpoint(now)
 	_tick.start()
@@ -381,11 +367,6 @@ func _offer(now: int) -> void:
 			_confirm_sheet.ask("Dismiss " + leaving, note, "Dismiss", _dispatch.dismiss_refusal(_leaving))
 		else:
 			_confirm_sheet.ask("Swap %s for %s" % [leaving, _walk_ins.waiting_name()], note, "Swap", _dispatch.dismiss_refusal(_leaving))
-	elif _confirming == SWAP_LOOT:
-		var swapping_in: String = Gear.ITEMS[_dispatch.waiting_loot[_loot]["item"]]["name"]
-		_confirm_sheet.ask("Swap %s for %s" % [Gear.ITEMS[_item]["name"], swapping_in], "+%d gold" % Gear.price(_item), "Swap", _dispatch.adventurers.gear.sell_refusal(_item))
-	elif _confirming == LET_GO:
-		_confirm_sheet.ask("Let the %s go" % Gear.ITEMS[_dispatch.waiting_loot[_loot]["item"]]["name"], "", "Let it go", "")
 	elif _confirming == SELL:
 		_confirm_sheet.ask("Sell " + Gear.ITEMS[_item]["name"], "+%d gold" % Gear.price(_item), "Sell", _dispatch.adventurers.gear.sell_refusal(_item))
 	elif _confirming == BUY:
@@ -416,11 +397,7 @@ func _on_confirmed() -> void:
 	if _confirming == DISMISS or _confirming == SWAP:
 		_send_away(now)
 		return
-	if _confirming == SWAP_LOOT:
-		_dispatch.swap_loot(_loot, _item)
-	elif _confirming == LET_GO:
-		_dispatch.let_loot_go(_loot)
-	elif _confirming == SELL:
+	if _confirming == SELL:
 		_dispatch.adventurers.gear.sell(_item, _gold)
 	elif _confirming == BUY:
 		if _market.stock(now)[_buy_slot] == _buying:
@@ -655,17 +632,6 @@ func _on_adventurer_tray_toggled(open: bool) -> void:
 		_roster.visible = not open
 
 
-func _on_loot_swap_pressed(index: int, stash_item: String) -> void:
-	_loot = index
-	_item = stash_item
-	_confirm(SWAP_LOOT)
-
-
-func _on_let_go_pressed(index: int) -> void:
-	_loot = index
-	_confirm(LET_GO)
-
-
 func _on_sell_pressed(item: String) -> void:
 	_item = item
 	_confirm(SELL)
@@ -742,24 +708,6 @@ func _on_adventurer_back() -> void:
 	_show_roster()
 
 
-func _on_level_up_pressed(adventurer: String) -> void:
-	var gains := _dispatch.adventurers.level_up(adventurer)
-	if gains.is_empty():
-		return
-	_level_up.show_level_up(adventurer, gains, _dispatch.adventurers)
-	_roster.hide()
-	_adventurer.hide()
-	_show_with_picker(_board, false)
-	_level_up.show()
-	_checkpoint(_now())
-
-
-# Level up from the Quests screen, whose Continue returns there.
-func _on_quests_level_up_pressed(adventurer: String) -> void:
-	_adventurer_from = _board
-	_on_level_up_pressed(adventurer)
-
-
 # The checkpoint before the promotion fills the board's slots due by now at the rank before it, so
 # only refills after it can draw on the new rank.
 func _on_promote_pressed(adventurer: String) -> void:
@@ -820,14 +768,6 @@ func _show_visitor(now: int) -> void:
 	_roster.mark("", _shown_visitor if _landscape else Roster.NO_VISITOR)
 
 
-func _on_level_up_continue() -> void:
-	_level_up.hide()
-	if _adventurer_from == _board:
-		_show_with_picker(_board, true)
-	else:
-		_open_adventurer(_shown_adventurer, _adventurer_from)
-
-
 # A tab pressed in code does not signal its group, so the tab is shown here.
 func _on_go_send() -> void:
 	var quests_tab := $TabBar/Tabs/Quests as Button
@@ -843,7 +783,6 @@ func _on_tab_pressed(tab: BaseButton) -> void:
 	_market_screen.hide()
 	_roster.hide()
 	_adventurer.hide()
-	_level_up.hide()
 	_armory.hide()
 	_reception.hide()
 	_swap_pick.hide()
@@ -897,7 +836,7 @@ func _lay_out() -> void:
 		_place(_reception, full, Vector4.ZERO)
 		# Where the Adventurer screen keeps its left column.
 		_place(_roster, Vector4(0, 0, Adventurer.SIDE_SHARE, 1), Vector4(0, 0, -Adventurer.SIDE_GAP_PX / 2, 0))
-		for column: Control in [_level_up, _armory, _swap_pick, _convert_panel, _market_screen]:
+		for column: Control in [_armory, _swap_pick, _convert_panel, _market_screen]:
 			_place(column, Vector4(0.5, 0, 0.5, 1), Vector4(-COLUMN_WIDTH_PX / 2, 0, COLUMN_WIDTH_PX / 2, 0))
 		_place(_picker, Vector4(BOARD_SHARE, 0, 1, 1), Vector4(SIDE_MARGIN_PX / 2, 0, 0, 0))
 	_show_with_picker(_picker_from, _picker_from.visible or _picker.visible)

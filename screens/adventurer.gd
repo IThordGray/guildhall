@@ -3,8 +3,6 @@ extends Control
 
 ## The player is done looking at this adventurer.
 signal back_pressed
-## The player chose to level up `adventurer`, a key of Adventurers.roster.
-signal level_up_pressed(adventurer: String)
 ## The player chose to promote `adventurer` to their next rank.
 signal promote_pressed(adventurer: String)
 ## The player chose to put the stash item at `index` on `adventurer`.
@@ -87,8 +85,8 @@ const SECTION_GAP_PX: Vector2i = Vector2i(22, 16)
 const HEADER_LINE_GAP_PX: Vector2i = Vector2i(14, 6)
 const CHIP_ROW_GAP_PX: Vector2i = Vector2i(11, 6)
 const SLOT_GAP_PX: Vector2i = Vector2i(16, 6)
-## How tall Back is: as the scene has it in portrait; in landscape a small button, so a header with
-## Level up in it still fits.
+## How tall Back is: as the scene has it in portrait; in landscape a small button, so the header
+## still fits.
 const BACK_HEIGHT_PX: Vector2i = Vector2i(144, Roster.SMALL_BUTTON_PX)
 ## What the tray is open on instead of a gear slot when it lists the parties to move to.
 const PARTY_TRAY: String = "party"
@@ -139,7 +137,6 @@ var _press_at: Vector2 = Vector2.ZERO
 @onready var _progress: HBoxContainer = $Box/Scroll/Content/Card/Header/Row/Words/Progress
 @onready var _progress_text: Label = $Box/Scroll/Content/Card/Header/Row/Words/Progress/Text
 @onready var _progress_tick: Control = $Box/Scroll/Content/Card/Header/Row/Words/Progress/Tick
-@onready var _level_up: Button = $Box/Scroll/Content/Card/Header/Row/Words/LevelUp
 @onready var _xp: HBoxContainer = $Box/Scroll/Content/Card/Header/Row/Words/Xp
 @onready var _xp_bar: ProgressBar = $Box/Scroll/Content/Card/Header/Row/Words/Xp/Bar
 @onready var _xp_text: Label = $Box/Scroll/Content/Card/Header/Row/Words/Xp/Text
@@ -211,7 +208,6 @@ func _ready() -> void:
 	($Box/Scroll/Content/Card/Header/Row/Words/Hp as HBoxContainer).add_child(_health)
 	_xp_text.custom_minimum_size.x = HEALTH_TEXT_WIDTH_PX
 	_progress_tick.draw.connect(_draw_tick)
-	_level_up.pressed.connect(func() -> void: level_up_pressed.emit(_adventurer))
 	_promote.pressed.connect(_on_promote)
 	_train.pressed.connect(func() -> void: train_pressed.emit(_adventurer))
 	_stop.pressed.connect(func() -> void: stop_training_pressed.emit(_adventurer))
@@ -345,9 +341,7 @@ func show_adventurer(adventurer: String, dispatch: Dispatch, training_places: in
 	_details.text = Roster.details_line(adventurers, adventurer)
 	var xp: int = adventurers.xp[adventurer]
 	var needed := adventurers.xp_needed(adventurer)
-	_level_up.visible = adventurers.level_up_ready(adventurer)
-	_level_up.text = "Level up · XP %d / %d" % [xp, needed]
-	_xp.visible = not _level_up.visible
+	_xp.visible = true
 	_xp_bar.max_value = needed
 	_xp_bar.value = xp
 	_xp_text.text = "%d / %d" % [xp, needed]
@@ -407,7 +401,7 @@ func show_visitor(visitor: Dictionary, walk_in: bool, refusal: String, free_bed:
 	var health_text := _health.get_child(1) as Label
 	health_text.text = "%d / %d" % [most, most]
 	health_text.theme_type_variation = &"Meta"
-	for part: Control in [_progress, _level_up, _xp, _promote, _training_xp, _stop, _train, _dismiss, _party_line, _last_level_up, _training_notes, _stash, _tray, $Side]:
+	for part: Control in [_progress, _xp, _promote, _training_xp, _stop, _train, _dismiss, _party_line, _last_level_up, _training_notes, _stash, _tray, $Side]:
 		part.visible = false
 	_hire.visible = not walk_in
 	_hire.text = "Hire · %dg" % Recruits.hire_gold(visitor)
@@ -979,11 +973,6 @@ static func show_health(row: HBoxContainer, adventurer: String, dispatch: Dispat
 	var to_full := dispatch.seconds_to_full(adventurer, now)
 	var text := row.get_child(1) as Label
 	text.text = "%d / %d" % [points, most] if to_full == 0 else "%d / %d · full in %s" % [points, most, Duration.label(to_full)]
-
-
-## XP toward the next level, in words for the player.
-static func xp_line(xp: int, needed: int, next_level: int) -> String:
-	return "XP %d / %d to level %d" % [xp, needed, next_level]
 
 
 # "Level 3 · Strength +1 · Defence +2", or "Promoted to E · Strength +1 · Agility +1", naming only

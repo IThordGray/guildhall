@@ -101,11 +101,10 @@ var outings: Array[Dictionary] = []
 var injured_until: Dictionary[String, int] = {}
 ## How many seconds each adventurer's latest injury lasts in all, fixed when it was decided.
 var injury_lengths: Dictionary[String, int] = {}
-## Loot that found the stash full when its party came home, in the order it came, waiting for the
-## player to swap it in (`swap_loot`) or let it go (`let_loot_go`), or for the stash to have room at
-## a checkpoint, which stows it. Each is {"quest": quest id, "party": adventurer ids, "item": item
-## id}. Until it is stowed or decided, its party stays home.
-var waiting_loot: Array[Dictionary] = []
+## How many items loot coming home to a full stash has sold (`stow_loot`), and the gold they
+## brought, for good.
+var sold_items: int = 0
+var sold_gold: int = 0
 ## The guild's gold, which a returning party's reward goes into. Whoever loads the game sets it to
 ## the guild's own Gold before the first checkpoint.
 var gold: Gold = Gold.new(0)
@@ -145,6 +144,9 @@ var _infirmary_tiers: PackedInt64Array = PackedInt64Array()
 ## "party", "gold", "xp", "loot" (item ids), "xp_given" (whether coming home gave the XP) and
 ## "kept" (the loot already swapped into the stash).
 var _unpaid: Array[Dictionary] = []
+## Loot a save from before full stashes sold still held waiting for the player, oldest first, as
+## that save wrote it: {"quest", "party", "item"}. The next checkpoint stows it (`stow_loot`).
+var _waiting: Array[Dictionary] = []
 ## Everyone who has died, in the order they did: {"name": their name, "quest": the elite's quest id,
 ## "at": unix seconds their party came home}, and "seen" true once the player has seen it in Needs
 ## you (`see_fallen`). Only a failed elite kills; if it kills everyone, the game goes on with nobody,
@@ -444,34 +446,14 @@ func take_off(adventurer: String, slot: String) -> bool:
 	return take_off_refusal(adventurer, slot).is_empty() and adventurers.gear.take_off(adventurer, slot)
 
 
-## True when `adventurer` can join a party at `now`: home, no loot of theirs waiting, not injured
-## and not training.
+## True when `adventurer` can join a party at `now`: home, not injured and not training.
 func can_go(adventurer: String, now: int) -> bool:
-	return quest_of(adventurer).is_empty() and not loot_waiting(adventurer) and injury_left(adventurer, now) == 0 and not training.has(adventurer)
+	return quest_of(adventurer).is_empty() and injury_left(adventurer, now) == 0 and not training.has(adventurer)
 
 
-## True when loot a party `adventurer` was in brought to a full stash waits for the player: until
-## all of it is decided, they are not available.
-func loot_waiting(adventurer: String) -> bool:
-	for waiting: Dictionary in waiting_loot:
-		if adventurer in waiting["party"]:
-			return true
-	return false
-
-
-## Who has a level-up ready, in roster order.
-func ready_to_level() -> PackedStringArray:
-	var ready := PackedStringArray()
-	for adventurer: String in adventurers.roster:
-		if adventurers.level_up_ready(adventurer):
-			ready.append(adventurer)
-	return ready
-
-
-## How many things wait for the player: each loot waiting, each death not yet seen, and every
-## level-up ready together as one.
+## How many things wait for the player: each death not yet seen.
 func needs_you_count() -> int:
-	return waiting_loot.size() + unseen_fallen().size() + (0 if ready_to_level().is_empty() else 1)
+	return unseen_fallen().size()
 
 
 ## Where in `fallen` each death the player has not seen yet is, oldest first.
@@ -493,8 +475,6 @@ func status(adventurer: String, now: int) -> String:
 	var quest := quest_of(adventurer)
 	if not quest.is_empty():
 		return "On quest: " + QUESTS[quest]["name"]
-	if loot_waiting(adventurer):
-		return "Waiting on loot"
 	var injured := injury_left(adventurer, now)
 	if injured > 0:
 		return "Injured · " + Duration.label(injured)
@@ -510,8 +490,6 @@ func training_refusal(adventurer: String, places: int, now: int) -> String:
 		return "Already training"
 	if not quest_of(adventurer).is_empty():
 		return "Out on a quest"
-	if loot_waiting(adventurer):
-		return "Waiting on loot"
 	if injury_left(adventurer, now) > 0:
 		return "Injured"
 	if training.size() >= places:
@@ -546,7 +524,8 @@ func training_seconds_left(adventurer: String, now: int, max_xp: int = TRAINING_
 
 
 ## Ends `adventurer`'s stint at `now` and banks its XP, at most `max_xp` (Hall.stint_xp), into
-## theirs; the XP banked. Not training gives 0, with nothing changed.
+## theirs, applying every level-up it makes them ready for; the XP banked. Not training gives 0,
+## with nothing changed.
 func stop_training(adventurer: String, now: int, max_xp: int = TRAINING_MAX_XP) -> int:
 	if not training.has(adventurer):
 		return 0
@@ -554,6 +533,7 @@ func stop_training(adventurer: String, now: int, max_xp: int = TRAINING_MAX_XP) 
 	trained_seconds[adventurer] = _seconds_trained(adventurer, now)
 	training.erase(adventurer)
 	adventurers.gain_xp(adventurer, xp)
+	adventurers.level_up_all(adventurer)
 	return xp
 
 
@@ -583,8 +563,6 @@ func _seconds_trained(adventurer: String, now: int) -> int:
 func dismiss_refusal(adventurer: String) -> String:
 	if not quest_of(adventurer).is_empty():
 		return "Out on a quest"
-	if loot_waiting(adventurer):
-		return "Waiting on loot"
 	if training.has(adventurer):
 		return "Training"
 	if adventurers.roster.size() <= 1:
@@ -683,16 +661,18 @@ func returned_since_checkpoint(now: int) -> bool:
 	return false
 
 
-## Stows the loot waiting, oldest first, as far as the stash has room, freeing its parties. Then
-## brings every returned party home, once, in the order they returned: gives each member damage and
+## Stows the loot a save from before held waiting (`stow_loot`), oldest first. Then brings every
+## returned party home, once, in the order they returned: gives each member damage and
 ## XP and, on a success, counts it for them (Adventurers.successes), gives the guild its reputation
 ## (REPUTATION, or the quest's own) and marks a story quest done, adds a floor's exploring and
 ## material (Labyrinth.bring_home) or an elite's material (Labyrinth.bring_home_elite), on a failed
 ## elite takes those it brings to 0 health or below out of the guild for good (`fallen`), injures
 ## those it leaves under a
 ## quarter of their health, reveals the quest's challenges, puts the gold it earned into `gold` and
-## its loot into the stash, where loot that finds it full waits (`waiting_loot`); XP is raised by
-## the Kitchen's tier at the return (`kitchen_tiers`, `xp_share`). Debriefs a save from before held unread are paid first, the same way.
+## its loot into the stash (`stow_loot`); XP is raised by the Kitchen's tier at the return
+## (`kitchen_tiers`, `xp_share`). Debriefs a save from before held unread are paid first, the same
+## way. Last, everyone takes every level-up their XP is enough for (Adventurers.level_up_all), so
+## nobody waits to level up, a save from before with level-ups ready included.
 ## `infirmary_tiers` is the unix seconds the guild's Infirmary reached each tier (Hall.tier_times),
 ## empty for none: from each on, healing is faster (INFIRMARY_HEAL_RATES), and an injury from a
 ## return then is shorter (INFIRMARY_INJURY_SECONDS). Records the time seen.
@@ -700,8 +680,9 @@ func checkpoint(now: int, infirmary_tiers: PackedInt64Array = PackedInt64Array()
 	checked_at = maxi(checked_at, now)
 	_infirmary_tiers = infirmary_tiers
 	# Before any return, so loot that has waited longest takes the room first.
-	while not waiting_loot.is_empty() and adventurers.gear.stow(waiting_loot[0]["item"]):
-		waiting_loot.remove_at(0)
+	for waiting: Dictionary in _waiting:
+		stow_loot(waiting["item"])
+	_waiting.clear()
 	for debrief: Dictionary in _unpaid:
 		gold.earn(int(debrief["gold"]))
 		if not debrief.get("xp_given", false):
@@ -711,7 +692,7 @@ func checkpoint(now: int, infirmary_tiers: PackedInt64Array = PackedInt64Array()
 		for kept: String in debrief.get("kept", PackedStringArray()):
 			items.remove_at(items.find(kept))
 		for item: String in items:
-			_stow_or_wait(debrief["quest"], debrief["party"], item)
+			stow_loot(item)
 	_unpaid.clear()
 	var returned: Array[Dictionary] = []
 	for outing: Dictionary in outings:
@@ -721,6 +702,8 @@ func checkpoint(now: int, infirmary_tiers: PackedInt64Array = PackedInt64Array()
 	for outing: Dictionary in returned:
 		outings.erase(outing)
 		_bring_home(outing)
+	for adventurer: String in adventurers.roster:
+		adventurers.level_up_all(adventurer)
 
 
 func _bring_home(outing: Dictionary) -> void:
@@ -781,38 +764,25 @@ func _bring_home(outing: Dictionary) -> void:
 		labyrinth.bring_home(outing["quest"], success, gold)
 	if is_elite(outing["quest"]):
 		labyrinth.bring_home_elite(quest["elite"], success)
-	# Before the loot, so their gear takes the stash's room first: loot that finds it full waits,
-	# while gear that does is lost.
+	# Before the loot, so their gear takes the stash's room first: loot that finds it full sells what
+	# is worst, while gear that does is lost.
 	for adventurer: String in dying:
 		fallen.append({"name": adventurers.roster[adventurer]["name"], "quest": outing["quest"], "at": returns_at})
 		_forget(adventurer)
 	# Loot comes whatever the outcome, from the seed the party left with.
 	var item := Gear.loot(outing["seed"], quest["rank"], luck)
 	if not item.is_empty():
-		_stow_or_wait(outing["quest"], party, item)
+		stow_loot(item)
 
 
-# Puts `item`, which `party` brought back from `quest`, into the stash; when the stash is full, it
-# waits for the player instead.
-func _stow_or_wait(quest: String, party: PackedStringArray, item: String) -> void:
-	if not adventurers.gear.stow(item):
-		waiting_loot.append({"quest": quest, "party": party, "item": item})
-
-
-## Sells `stash_item` from the stash at its price (Gear.price) into `gold` and stows the loot waiting
-## at `index` in its place, freeing its party; false, with nothing changed, when the stash holds no
-## `stash_item`.
-func swap_loot(index: int, stash_item: String) -> bool:
-	if not adventurers.gear.sell(stash_item, gold):
-		return false
-	adventurers.gear.stow(waiting_loot[index]["item"])
-	waiting_loot.remove_at(index)
-	return true
-
-
-## Discards the loot waiting at `index` for good, freeing its party.
-func let_loot_go(index: int) -> void:
-	waiting_loot.remove_at(index)
+## Puts `item`, loot coming home, into the stash; when the stash is full, the worst of the stash and
+## `item` is sold into `gold` instead (Gear.stow_or_sell) and counted in `sold_items` and
+## `sold_gold`. Loot never waits.
+func stow_loot(item: String) -> void:
+	var sold := adventurers.gear.stow_or_sell(item, gold)
+	if not sold.is_empty():
+		sold_items += 1
+		sold_gold += Gear.price(sold)
 
 
 ## Unix seconds `outing`'s party is back, fixed when it leaves.
@@ -825,7 +795,8 @@ func write(file: ConfigFile) -> void:
 	file.set_value("dispatch", "outings", outings)
 	file.set_value("dispatch", "injured_until", injured_until)
 	file.set_value("dispatch", "injury_lengths", injury_lengths)
-	file.set_value("dispatch", "waiting_loot", waiting_loot)
+	file.set_value("dispatch", "sold_items", sold_items)
+	file.set_value("dispatch", "sold_gold", sold_gold)
 	file.set_value("dispatch", "wounds", wounds)
 	file.set_value("dispatch", "revealed", revealed)
 	file.set_value("dispatch", "story_done", story_done)
@@ -860,7 +831,11 @@ static func load_or_start(path: String, now: int) -> Dispatch:
 			dispatch.outings.erase(outing)
 	dispatch.injured_until.assign(file.get_value("dispatch", "injured_until", {}))
 	dispatch.injury_lengths.assign(file.get_value("dispatch", "injury_lengths", {}))
-	dispatch.waiting_loot.assign(file.get_value("dispatch", "waiting_loot", []))
+	# A save from before full stashes sold may hold loot waiting; the next checkpoint stows it.
+	dispatch._waiting.assign(file.get_value("dispatch", "waiting_loot", []))
+	# A save from before has sold nothing that way.
+	dispatch.sold_items = int(file.get_value("dispatch", "sold_items", 0))
+	dispatch.sold_gold = int(file.get_value("dispatch", "sold_gold", 0))
 	# A save from before returns paid at once holds those it had not paid yet as debriefs with "paid"
 	# false; the next checkpoint pays them. Older debriefs were paid when their party came home.
 	for debrief: Dictionary in file.get_value("dispatch", "debriefs", []):

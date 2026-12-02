@@ -206,6 +206,34 @@ func test_taking_off_is_refused_with_nothing_changed_when_the_stash_is_full_or_t
 	assert_does_not_have(gear.stash, "short_sword")
 
 
+func test_loot_to_a_full_stash_sells_the_lowest_quality_of_the_stash_and_the_loot_a_tie_selling_the_loot() -> void:
+	var gear := Gear.new()
+	gear.stash_cap = 3
+	var gold := Gold.new(0)
+	# Room: stowed, nothing sold.
+	for item: String in ["night_cloak", "belt", "sash"]:
+		assert_eq(gear.stow_or_sell(item, gold), "")
+	assert_eq(gold.amount, 0)
+	# Fine loot: the oldest Standard, the belt, is sold for 3 and the loot goes in at the end.
+	assert_eq(gear.stow_or_sell("goblin_shield", gold), "belt")
+	assert_eq(gear.stash, PackedStringArray(["night_cloak", "sash", "goblin_shield"]))
+	assert_eq(gold.amount, 3)
+	# Standard loot ties with the sash: the loot is sold, the stash left as it was.
+	assert_eq(gear.stow_or_sell("quiver", gold), "quiver")
+	assert_eq(gear.stash, PackedStringArray(["night_cloak", "sash", "goblin_shield"]))
+	assert_eq(gold.amount, 6)
+	# Legendary loot: the sash goes; then Fine for Legendary, the oldest Fine first, for 15.
+	assert_eq(gear.stow_or_sell("chapel_plate", gold), "sash")
+	assert_eq(gear.stow_or_sell("moonweave_robe", gold), "night_cloak")
+	assert_eq(gear.stash, PackedStringArray(["goblin_shield", "chapel_plate", "moonweave_robe"]))
+	assert_eq(gold.amount, 6 + 3 + 15)
+	# Fine loot to a stash of Fine and better: the loot is the worst.
+	assert_eq(gear.stow_or_sell("night_cloak", gold), "night_cloak")
+	assert_eq(gold.amount, 24 + 15)
+	# Selling is not income.
+	assert_eq(gold.earned, 0)
+
+
 func test_worn_gear_and_the_stash_survive_save_and_load() -> void:
 	var gear := _starters_gear()
 	gear.stow("chapel_plate")

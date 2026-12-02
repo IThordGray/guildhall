@@ -1,4 +1,4 @@
-[gd_scene load_steps=23 format=3]
+[gd_scene load_steps=22 format=3]
 
 [ext_resource type="Script" path="res://main.gd" id="1_main"]
 [ext_resource type="PackedScene" path="res://screens/quest_board.tscn" id="2_board"]
@@ -11,7 +11,6 @@
 [ext_resource type="Texture2D" path="res://theme/icons/labyrinth.svg" id="9_labyrinth"]
 [ext_resource type="PackedScene" path="res://screens/hall_view.tscn" id="10_hall_view"]
 [ext_resource type="PackedScene" path="res://screens/adventurer.tscn" id="12_adventurer"]
-[ext_resource type="PackedScene" path="res://screens/level_up.tscn" id="13_level_up"]
 [ext_resource type="PackedScene" path="res://screens/start.tscn" id="14_start"]
 [ext_resource type="Script" path="res://screens/touch.gd" id="15_touch"]
 [ext_resource type="PackedScene" path="res://screens/armory.tscn" id="17_armory"]
@@ -119,11 +118,6 @@ layout_mode = 1
 offset_bottom = -24.0
 
 [node name="Adventurer" parent="Body" instance=ExtResource("12_adventurer")]
-visible = false
-layout_mode = 1
-offset_bottom = -24.0
-
-[node name="LevelUp" parent="Body" instance=ExtResource("13_level_up")]
 visible = false
 layout_mode = 1
 offset_bottom = -24.0

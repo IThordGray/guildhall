@@ -58,7 +58,6 @@ var _ranks: Dictionary[String, Label] = {}
 var _statuses: Dictionary[String, Label] = {}
 var _details: Dictionary[String, Label] = {}
 var _healths: Dictionary[String, HBoxContainer] = {}
-var _level_ups: Dictionary[String, Label] = {}
 ## The adventurer whose row is marked as the one shown beside the roster; "" for none. Or else the
 ## visitor whose card is: a candidate's slot, WALK_IN, or NO_VISITOR.
 var _marked: String = ""
@@ -110,7 +109,6 @@ func show_dispatch(dispatch: Dispatch, now: int) -> void:
 		_ranks[party].text = adventurers.parties.rank(party, adventurers.roster)
 	for adventurer: String in _statuses:
 		_details[adventurer].text = details_line(dispatch.adventurers, adventurer)
-		_level_ups[adventurer].visible = dispatch.adventurers.level_up_ready(adventurer)
 		var status := _statuses[adventurer]
 		status.text = dispatch.status(adventurer, now)
 		status.theme_type_variation = status_look(dispatch, adventurer, now)
@@ -194,7 +192,7 @@ func _build(adventurers: Adventurers) -> void:
 	for card: Node in _parties.get_children() + _reserves.get_children():
 		card.get_parent().remove_child(card)
 		card.queue_free()
-	for parts: Dictionary in [_rows, _names, _ranks, _statuses, _details, _healths, _level_ups]:
+	for parts: Dictionary in [_rows, _names, _ranks, _statuses, _details, _healths]:
 		parts.clear()
 	for party: Dictionary in adventurers.parties.parties:
 		var card := VBoxContainer.new()
@@ -221,7 +219,6 @@ func _row(adventurer: String, adventurers: Adventurers) -> Button:
 	_statuses[adventurer] = row.find_child("Status", true, false)
 	_details[adventurer] = row.find_child("Details", true, false)
 	_healths[adventurer] = row.find_child("Health", true, false)
-	_level_ups[adventurer] = row.find_child("LevelUp", true, false)
 	row.pressed.connect(adventurer_pressed.emit.bind(adventurer))
 	return row
 
@@ -310,18 +307,13 @@ func _build_free_row() -> void:
 	_reserves.add_sibling(_free)
 
 
-## A compact roster row for `adventurer` of `adventurers`, one tap target: their face; their name,
-## the hidden "LevelUp" pill and the empty "Details" label over the `Adventurer.health_row`
-## "Health"; and the empty "Status" label, for whoever shows it to fill.
+## A compact roster row for `adventurer` of `adventurers`, one tap target: their face; their name
+## and the empty "Details" label over the `Adventurer.health_row` "Health"; and the empty "Status"
+## label, for whoever shows it to fill.
 static func adventurer_row(adventurer: String, adventurers: Adventurers) -> Button:
 	var who: Dictionary = adventurers.roster[adventurer]
 	var name_label := _label(who["name"], &"RowTitle")
 	name_label.autowrap_mode = TextServer.AUTOWRAP_OFF
-	var level_up := _label("LV UP", &"LevelUp")
-	level_up.name = "LevelUp"
-	level_up.autowrap_mode = TextServer.AUTOWRAP_OFF
-	level_up.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	level_up.visible = false
 	var details := QuestBoard.one_line("", &"Caption")
 	details.name = "Details"
 	var status := _label("", &"Secondary")
@@ -332,7 +324,7 @@ static func adventurer_row(adventurer: String, adventurers: Adventurers) -> Butt
 	var top := HBoxContainer.new()
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_theme_constant_override("separation", 16)
-	for part: Label in [name_label, level_up, details, status]:
+	for part: Label in [name_label, details, status]:
 		top.add_child(part)
 	var health := Adventurer.health_row()
 	health.name = "Health"

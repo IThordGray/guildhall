@@ -202,9 +202,12 @@ func test_the_convert_panel_shows_the_kitchen_only_once_unlocked() -> void:
 
 
 ## The XP Bram gains when he and Tobin come home from `quest` at 1_000 plus its length, as
-## `success` says, to a Kitchen that reached its tiers at `kitchen_tiers`.
+## `success` says, to a Kitchen that reached its tiers at `kitchen_tiers`. Both are level 10, whose
+## next level needs 450 XP, so all of it stays banked.
 func _xp_home(quest: String, success: bool, kitchen_tiers: PackedInt64Array) -> int:
 	var dispatch := Dispatch.new(1_000)
+	for adventurer: String in PAIR:
+		dispatch.adventurers.levels[adventurer] = 10
 	dispatch.kitchen_tiers = kitchen_tiers
 	assert_true(dispatch.send(quest, PAIR, 1, 1_000))
 	dispatch.outings[0]["chance"] = 100 if success else 0
@@ -230,10 +233,13 @@ func test_a_party_home_with_a_kitchen_gains_10_20_30_percent_more_quest_xp_by_it
 
 ## A guild of the four starters in one party on Auto, Bold, at guild rank E, with room in the stash
 ## for anything, whose questing over ten days from 1_000 is settled by averages, its Kitchen
-## reaching its tiers at `kitchen_tiers`: [Bram's XP gained, the gold earned].
+## reaching its tiers at `kitchen_tiers`: [Bram's XP gained, the gold earned]. All four are level 40,
+## whose next level needs over a million XP, so no level-up changes what they take.
 func _ten_days_averaged(kitchen_tiers: PackedInt64Array) -> Array[int]:
 	var dispatch := Dispatch.new(1_000)
 	dispatch.adventurers = Adventurers.new(EVERYONE)
+	for adventurer: String in EVERYONE:
+		dispatch.adventurers.levels[adventurer] = 40
 	dispatch.gold = Gold.new(0)
 	dispatch.kitchen_tiers = kitchen_tiers
 	var parties := dispatch.adventurers.parties

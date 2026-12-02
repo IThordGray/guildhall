@@ -67,12 +67,16 @@ const STARTER_GEAR: Dictionary[String, Dictionary] = {
 	"maren": {"clothes": "healers_robe", "belt": "green_sash", "weapon": "bell_mace"},
 }
 
+## `of_quality` as worked out once for each quality: every loot drawn needs it, and a long absence
+## draws thousands.
+static var _of_quality: Dictionary[String, PackedStringArray] = {}
+
 ## Each adventurer's items, {slot: item id}; a slot missing is empty.
 var worn: Dictionary[String, Dictionary] = {}
 ## Item ids in the shared stash, in the order they came in.
 var stash: PackedStringArray = PackedStringArray()
 ## Items the stash holds at most, as the hall gives it (Hall.stash_cap); loot that finds it full
-## waits for the player (Dispatch.waiting_loot). Not saved: whoever runs the game sets it from the hall.
+## sells what is worst (`stow_or_sell`). Not saved: whoever runs the game sets it from the hall.
 var stash_cap: int = Hall.LAYOUTS[Hall.NEW_LAYOUT]["stash"]
 
 
@@ -126,11 +130,13 @@ static func _draw_item(rng: RandomNumberGenerator, luck: int) -> String:
 
 ## The items of `quality`, in ITEMS order.
 static func of_quality(quality: String) -> PackedStringArray:
-	var found := PackedStringArray()
-	for item: String in ITEMS:
-		if ITEMS[item]["quality"] == quality:
-			found.append(item)
-	return found
+	if not _of_quality.has(quality):
+		var found := PackedStringArray()
+		for item: String in ITEMS:
+			if ITEMS[item]["quality"] == quality:
+				found.append(item)
+		_of_quality[quality] = found
+	return _of_quality[quality]
 
 
 ## How likely loot is of each quality for a party with `luck` in all, in whole percent, as
@@ -148,6 +154,28 @@ func stow(item: String) -> bool:
 		return false
 	stash.append(item)
 	return true
+
+
+## Puts `item`, loot coming home, in the stash; when the stash is full, sells whichever of the stash's
+## items and `item` is of the lowest quality (QUALITY_PERCENT order) at its `price` into `gold`
+## instead, so loot never waits. A tie goes to `item`, then to the oldest in the stash. Returns the
+## item sold; "" when `item` found room.
+func stow_or_sell(item: String, gold: Gold) -> String:
+	if stow(item):
+		return ""
+	var qualities := QUALITY_PERCENT.keys()
+	var worst := item
+	for each: String in stash:
+		# Nothing is worse than the commonest quality, so a big stash is rarely read through.
+		if ITEMS[worst]["quality"] == qualities[0]:
+			break
+		if qualities.find(ITEMS[each]["quality"]) < qualities.find(ITEMS[worst]["quality"]):
+			worst = each
+	if worst != item:
+		stash.remove_at(stash.find(worst))
+		stash.append(item)
+	gold.amount += price(worst)
+	return worst
 
 
 ## The gold `item` sells for, by its quality.

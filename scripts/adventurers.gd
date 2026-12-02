@@ -95,8 +95,8 @@ var growth: Dictionary[String, Dictionary] = {}
 ## Each adventurer's own stats, without gear: see `stat_total` for what counts.
 var stats: Dictionary[String, Dictionary] = {}
 var levels: Dictionary[String, int] = {}
-## XP banked toward the next level. It keeps building past what the next level needs, so several
-## level-ups can wait.
+## XP banked toward the next level. Whoever adds it applies every level-up it is enough for
+## (`level_up_all`), so nobody waits to level up.
 var xp: Dictionary[String, int] = {}
 ## Each adventurer's level-ups and promotions, oldest first. A level-up is {"level": the level
 ## reached, "gains": {stat: points it rose by}}; a promotion is {"rank": the rank reached, "gains":
@@ -286,6 +286,12 @@ func level_up(adventurer: String) -> Dictionary:
 		stats[adventurer][stat] += gains[stat]
 	history[adventurer].append({"level": levels[adventurer], "gains": gains})
 	return gains
+
+
+## Applies every level-up `adventurer` has the XP for, one after another as `level_up` does each.
+func level_up_all(adventurer: String) -> void:
+	while not level_up(adventurer).is_empty():
+		pass
 
 
 ## The rank `adventurer` can be promoted to next; "" at the highest rank PROMOTIONS has.

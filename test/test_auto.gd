@@ -36,6 +36,13 @@ func _board(quests: Array[String], at: int) -> Board:
 	return board
 
 
+# Raises everyone to level 40, whose next level needs over a million XP, so no level-up changes what
+# a party takes through an absence.
+func _seasoned() -> void:
+	for adventurer: String in EVERYONE:
+		_dispatch.adventurers.levels[adventurer] = 40
+
+
 # Turns Auto on for the party with `id`, in `mode`.
 func _auto(id: String, mode: String = Parties.SAFE) -> void:
 	_parties.set_auto(id, true)
@@ -136,20 +143,35 @@ func test_a_party_goes_the_moment_every_member_is_home_at_full_health_and_not_in
 	assert_eq(_out(_first), ["well", 1_010])
 
 
-func test_a_party_with_someone_training_or_loot_waiting_stays_home_until_that_ends() -> void:
+func test_a_party_with_someone_training_stays_home_until_that_ends() -> void:
 	var board := _board(["well"], 1_000)
 	_auto(_first)
 	_dispatch.training["tobin"] = 1_000
 	Auto.checkpoint(_dispatch, board, 1_005, PackedInt64Array())
 	assert_eq(_out(_first), [])
+	assert_eq(Auto.seconds_to_ready(_dispatch, _first, 1_005), -1)
 	_dispatch.stop_training("tobin", 1_005)
+	# It goes the moment the training ends.
+	Auto.checkpoint(_dispatch, board, 1_006, PackedInt64Array())
+	assert_eq(_out(_first), ["well", 1_005])
+
+
+func test_loot_that_finds_the_stash_full_never_keeps_an_auto_party_home() -> void:
+	# No room in the stash: every item the party brings is sold, and it goes straight on.
+	var board := _board(["well", "rats", "moonherbs"], 1_000)
+	_auto(_second)
 	_dispatch.adventurers.gear.stash_cap = 0
-	_dispatch.waiting_loot.append({"quest": "rats", "party": PackedStringArray(["bram", "tobin"]), "item": "belt"})
-	Auto.checkpoint(_dispatch, board, 1_010, PackedInt64Array())
-	assert_eq(_out(_first), [])
-	_dispatch.let_loot_go(0)
-	Auto.checkpoint(_dispatch, board, 1_010, PackedInt64Array())
-	assert_eq(_out(_first), ["well", 1_010])
+	var sends_after_a_sale := 0
+	var out_on: Array = []
+	for second: int in range(1_000, 1_000 + 3_600):
+		Auto.checkpoint(_dispatch, board, second, PackedInt64Array())
+		var now_out := _out(_second)
+		if not now_out.is_empty() and now_out != out_on and _dispatch.sold_items > 0:
+			sends_after_a_sale += 1
+		out_on = now_out
+	assert_gt(_dispatch.sold_items, 0)
+	assert_true(_dispatch.adventurers.gear.stash.is_empty())
+	assert_gt(sends_after_a_sale, 5)
 
 
 func test_with_no_quest_good_enough_it_waits_and_goes_when_the_board_changes() -> void:
@@ -239,17 +261,20 @@ func test_one_checkpoint_after_hours_away_gives_exactly_what_checkpointing_every
 	Auto.checkpoint(_dispatch, away, end, halls, PackedInt64Array([2_800]), PackedInt64Array([1_600]))
 	var once := _saved(away)
 	var watched := _two_auto_parties()
-	# The quests done when the full stash first stops a party.
-	var done_at_first_stop := -1
+	# The quests done when loot first finds the stash full and sells.
+	var done_at_first_sale := -1
 	for second: int in range(1_000, end + 1):
 		Auto.checkpoint(_dispatch, watched, second, halls, PackedInt64Array([2_800]), PackedInt64Array([1_600]))
-		if done_at_first_stop == -1 and not _dispatch.waiting_loot.is_empty():
-			done_at_first_stop = _quests_done()
+		if done_at_first_sale == -1 and _dispatch.sold_items > 0:
+			done_at_first_sale = _quests_done()
 	assert_eq(_saved(watched), once)
-	# What it played out: a full stash stopped one party, and the other went on questing.
-	assert_gt(done_at_first_stop, 100)
-	assert_gt(_quests_done(), done_at_first_stop)
-	assert_false(_dispatch.waiting_loot.is_empty())
+	# What it played out: the stash filled and sold, both parties questing on, and levelling up as
+	# they went, nobody left with a level-up ready.
+	assert_gt(done_at_first_sale, 100)
+	assert_gt(_quests_done(), done_at_first_sale + 100)
+	for adventurer: String in EVERYONE:
+		assert_gt(_dispatch.adventurers.levels[adventurer], 1, adventurer)
+		assert_false(_dispatch.adventurers.level_up_ready(adventurer), adventurer)
 
 
 func test_the_same_save_plays_out_the_same_whatever_the_global_generator_gives() -> void:
@@ -400,6 +425,7 @@ func test_a_long_absence_pays_an_auto_party_the_expected_gold_xp_and_tries_of_th
 	# 120 seconds, on 0.837 of the other two slots at rank F, so a slot draws the well from 6.163 rank
 	# F quests: 0.12621 of draws, a draw every 94.650 seconds, the well every 249.989 seconds across
 	# the board. A cycle of 255.194 seconds, so 2_551_939 seconds hold 10_000 of them.
+	_seasoned()
 	_auto(_second)
 	_dispatch.adventurers.gear.stash_cap = 5_000
 	Auto.checkpoint(_dispatch, _new_board(1_000), 1_000 + 2_551_939 + Auto.REPLAY_SECONDS, PackedInt64Array())
@@ -435,6 +461,7 @@ func test_healing_twice_as_fast_from_the_infirmary_on_fits_more_averaged_quests(
 func test_a_party_averages_over_the_quests_its_rank_allows_the_board_offers_and_its_mode_takes() -> void:
 	var end := 1_000 + 86_400
 	# Bram and Tobin on Safe: the rats (82) and the well (72).
+	_seasoned()
 	_auto(_first)
 	_dispatch.adventurers.gear.stash_cap = 100_000
 	Auto.checkpoint(_dispatch, _new_board(1_000), end, PackedInt64Array())
@@ -442,6 +469,7 @@ func test_a_party_averages_over_the_quests_its_rank_allows_the_board_offers_and_
 	assert_gt(_dispatch.tries["rats"], 100)
 	# On Bold, every rank F quest, but not the wolves (29).
 	before_each()
+	_seasoned()
 	_auto(_first, Parties.BOLD)
 	_dispatch.adventurers.gear.stash_cap = 100_000
 	Auto.checkpoint(_dispatch, _new_board(1_000), end, PackedInt64Array())
@@ -455,6 +483,7 @@ func test_a_party_averages_over_the_quests_its_rank_allows_the_board_offers_and_
 	# Rank E and strong enough for anything: each rank E quest too, and no rank D quest, which a rank
 	# F guild's board never offers.
 	before_each()
+	_seasoned()
 	for adventurer: String in ["bram", "tobin"]:
 		_dispatch.adventurers.roster[adventurer]["rank"] = "E"
 		for stat: String in Adventurers.STATS:
@@ -468,44 +497,64 @@ func test_a_party_averages_over_the_quests_its_rank_allows_the_board_offers_and_
 		assert_gt(_dispatch.tries[quest], 10, quest)
 
 
-func test_loot_from_the_averages_fills_the_stash_and_the_first_item_that_does_not_fit_waits_and_stops_its_party() -> void:
+func test_loot_from_the_averages_fills_the_stash_then_sells_the_worst_and_never_stops_its_party() -> void:
 	# Ilse and Maren on the well bring an item in 29% of cycles: the 1st in cycle 4, then 7, 11 and 14.
+	# Fourteen cycles filled the stash of 3 and stopped them once; now they quest on through it all.
+	_seasoned()
 	_auto(_second)
 	_dispatch.adventurers.gear.stash_cap = 3
-	Auto.checkpoint(_dispatch, _new_board(1_000), 1_000 + 52_050 + Auto.REPLAY_SECONDS, PackedInt64Array())
+	var end := 1_000 + 52_050 + Auto.REPLAY_SECONDS
+	Auto.checkpoint(_dispatch, _new_board(1_000), end, PackedInt64Array())
 	assert_eq(_dispatch.adventurers.gear.stash.size(), 3)
-	assert_eq(_dispatch.waiting_loot.size(), 1)
-	assert_eq(_dispatch.waiting_loot[0]["party"], PackedStringArray(["ilse", "maren"]))
-	assert_eq(_dispatch.waiting_loot[0]["quest"], "well")
-	assert_has(Gear.ITEMS, _dispatch.waiting_loot[0]["item"])
-	# Fourteen cycles and no more: 4.75 gold and 1.95 XP each a cycle.
-	assert_eq(_dispatch.tries, {"well": 14})
-	assert_eq(_dispatch.gold.amount, 67)
-	assert_eq(_dispatch.adventurers.xp["ilse"], 27)
-	# Its loot waiting, it stayed home through the rest.
-	assert_eq(_out(_second), [])
+	assert_gt(_dispatch.tries["well"], 200)
+	assert_gt(_dispatch.sold_items, 50)
+	# What was sold went into gold, and selling is not gold earned.
+	assert_eq(_dispatch.gold.amount - _dispatch.gold.earned, _dispatch.sold_gold)
+	assert_gt(_dispatch.sold_gold, 3 * 50 - 1)
+	assert_eq(_dispatch.needs_you_count(), 0)
+	assert_true(not _out(_second).is_empty() or Auto.seconds_to_ready(_dispatch, _second, end) >= 0)
 
 
-func test_averaged_members_end_home_at_full_health_uninjured_with_their_xp_banked_and_no_level_up() -> void:
-	# Bram and Tobin on Bold, Bram hurt and injured at first: averaged once he is well, until loot
-	# finds the stash full, then home through the rest.
+func test_averaged_members_end_home_at_full_health_uninjured_having_taken_their_level_ups_as_they_went() -> void:
+	# Bram and Tobin on Bold, Bram hurt and injured at first: averaged once he is well, through a
+	# stash that fills and sells. The averaged part on its own, as a day's absence settles it before
+	# its last three hours are played out.
 	_auto(_first, Parties.BOLD)
 	_dispatch.adventurers.gear.stash_cap = 40
 	_dispatch.wounds["bram"] = {"health": 2, "at": 1_000}
 	_dispatch.injured_until["bram"] = 1_010
-	var end := 1_000 + 86_400
-	Auto.checkpoint(_dispatch, _new_board(1_000), end, PackedInt64Array())
+	var settled := 1_000 + 86_400 - Auto.REPLAY_SECONDS
+	Auto._settle(_dispatch, _new_board(1_000), settled, PackedInt64Array(), PackedInt64Array(), PackedInt64Array(), PackedInt64Array(), "F", true)
 	assert_gt(_quests_done(), 100)
+	assert_gt(_dispatch.sold_items, 0)
+	assert_true(_dispatch.outings.is_empty())
 	for member: String in ["bram", "tobin"]:
-		assert_eq(_dispatch.health(member, end), _dispatch.adventurers.max_health(member), member)
-		assert_eq(_dispatch.injury_left(member, end), 0, member)
-		assert_eq(_dispatch.status(member, end), "Waiting on loot", member)
-		assert_eq(_dispatch.adventurers.levels[member], 1, member)
-		assert_true(_dispatch.adventurers.level_up_ready(member), member)
+		assert_eq(_dispatch.quest_of(member), "", member)
+		assert_eq(_dispatch.health(member, settled), _dispatch.adventurers.max_health(member), member)
+		assert_eq(_dispatch.seconds_to_full(member, settled), 0, member)
+		assert_eq(_dispatch.injury_left(member, settled), 0, member)
+		assert_gt(_dispatch.adventurers.levels[member], 5, member)
+		assert_false(_dispatch.adventurers.level_up_ready(member), member)
+		# Level by level, each with a level-up's gains.
+		assert_eq(_dispatch.adventurers.history[member].size(), _dispatch.adventurers.levels[member] - 1, member)
+	# Ilse and Maren, with Auto off, gained nothing.
+	assert_eq(_dispatch.adventurers.levels["ilse"], 1)
+
+
+func test_a_chunk_never_counts_less_than_nothing_of_an_amount_that_is_not_negative() -> void:
+	# Half a part rounds up to 1 and leaves -0.5 for the next chunk; a chunk then bringing nothing
+	# counts 0, not -1, and the half after it makes the whole come out right: 1 in all for 1.0.
+	var carry := {}
+	assert_eq(Auto._whole(carry, "gold", 0.5, false), 1)
+	assert_eq(Auto._whole(carry, "gold", 0.0, false), 0)
+	assert_eq(Auto._whole(carry, "gold", 0.5, false), 0)
+	# A loss still counts in full.
+	assert_eq(Auto._whole(carry, "reputation", -1.5, true), -2)
 
 
 func test_a_party_with_auto_off_just_sits_home_and_heals_through_a_long_absence() -> void:
 	# Bram and Tobin have Auto off, Bram hurt and injured; Ilse and Maren quest on Safe.
+	_seasoned()
 	_auto(_second)
 	_dispatch.adventurers.gear.stash_cap = 100_000
 	_dispatch.wounds["bram"] = {"health": 2, "at": 1_000}
@@ -524,6 +573,7 @@ func test_a_party_with_auto_off_just_sits_home_and_heals_through_a_long_absence(
 
 func test_a_party_out_when_a_long_absence_starts_comes_home_as_its_quest_decides_then_is_averaged() -> void:
 	# Bram and Tobin, on Safe, left for the wolves at 1_000 with a seed that brings an item.
+	_seasoned()
 	_auto(_first)
 	_dispatch.adventurers.gear.stash_cap = 100_000
 	var luck := _dispatch.party_stat(PackedStringArray(["bram", "tobin"]), "luck")

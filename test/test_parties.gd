@@ -269,13 +269,15 @@ func test_a_reserve_still_trains_changes_gear_levels_up_is_promoted_and_can_be_d
 	assert_true(adventurers.parties.move("tobin", Parties.RESERVES, dispatch))
 	assert_true(adventurers.parties.move("ilse", Parties.RESERVES, dispatch))
 	assert_true(dispatch.train("tobin", 1, 1_000))
+	# 10 XP: level 2, by itself.
 	assert_eq(dispatch.stop_training("tobin", 1_060), 10)
+	assert_eq(adventurers.levels["tobin"], 2)
 	assert_true(dispatch.take_off("tobin", "head"))
 	assert_true(dispatch.wear("tobin", 0))
 	assert_eq(adventurers.gear.worn["tobin"]["head"], "scouts_hood")
-	adventurers.gain_xp("tobin", 100)
-	assert_false(adventurers.level_up("tobin").is_empty())
-	assert_false(adventurers.level_up("tobin").is_empty())
+	# 20 more: level 3.
+	assert_true(dispatch.train("tobin", 1, 1_060))
+	assert_eq(dispatch.stop_training("tobin", 1_180), 20)
 	assert_eq(adventurers.levels["tobin"], 3)
 	adventurers.add_successes("tobin", "E", 5)
 	assert_true(adventurers.promote("tobin", false))

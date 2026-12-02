@@ -26,6 +26,14 @@ func _six_room_hall(at: int) -> Hall:
 	return hall
 
 
+## Raises everyone in `dispatch` to level 10, whose next level needs 450 XP, so the XP a test gives
+## stays banked instead of going on level-ups; `dispatch` itself.
+func _seasoned(dispatch: Dispatch) -> Dispatch:
+	for adventurer: String in dispatch.adventurers.roster:
+		dispatch.adventurers.levels[adventurer] = 10
+	return dispatch
+
+
 func after_each() -> void:
 	DirAccess.remove_absolute(SAVE_PATH)
 
@@ -809,14 +817,16 @@ func test_two_parties_back_in_the_same_checkpoint_come_home_in_the_order_they_re
 	dispatch.send("goblins", Fixtures.party(dispatch, ["bram", "ilse"]), goblins_seed, 1_000)
 	dispatch.send("rats", Fixtures.party(dispatch, ["tobin"]), rats_seed, 1_010)
 	# Rats came back at 1_012, the goblin camp at 1_020, though the goblin camp left first: rats'
-	# loot takes the stash's last place, and the goblin camp's waits.
+	# loot, a Standard leather jerkin, takes the stash's last place, and the goblin camp's, a Standard
+	# short sword, finds it full of Standard belts and is sold for 3.
 	dispatch.checkpoint(2_000)
 	assert_true(dispatch.outings.is_empty())
 	var rats_loot := Gear.loot(rats_seed, "F", dispatch.party_stat(["tobin"], "luck"))
 	var goblins_loot := Gear.loot(goblins_seed, "E", dispatch.party_stat(["bram", "ilse"], "luck"))
+	assert_eq([rats_loot, goblins_loot], ["leather_jerkin", "short_sword"])
 	assert_eq(dispatch.adventurers.gear.stash[-1], rats_loot)
-	assert_eq(dispatch.waiting_loot, [{"quest": "goblins", "party": PackedStringArray(["bram", "ilse"]), "item": goblins_loot}])
-	assert_eq(gold.amount, 42)
+	assert_does_not_have(dispatch.adventurers.gear.stash, goblins_loot)
+	assert_eq(gold.amount, 45)
 
 
 func test_a_clock_set_back_never_changes_an_injury_already_decided() -> void:
@@ -865,7 +875,6 @@ func test_a_returning_partys_xp_damage_injury_reveal_and_loot_apply_the_moment_i
 	assert_eq(dispatch.injury_left("tobin", 1_126), 5)
 	assert_true(dispatch.unknown_challenges("moonherbs").is_empty())
 	assert_eq(dispatch.adventurers.gear.stash, PackedStringArray(["leather_jerkin"]))
-	assert_true(dispatch.waiting_loot.is_empty())
 	# A failure pays no gold: the 1_000 less the hall's 120.
 	assert_eq(gold.amount, 880)
 
@@ -887,7 +896,7 @@ func _goblins_with_loot() -> Dispatch:
 
 func test_a_return_pays_its_gold_xp_and_loot_once_the_moment_it_is_back_and_frees_its_party() -> void:
 	var gold := Gold.new(100)
-	var dispatch := _goblins_with_loot()
+	var dispatch := _seasoned(_goblins_with_loot())
 	dispatch.gold = gold
 	var item := Gear.loot(dispatch.outings[0]["seed"], "E")
 	dispatch.checkpoint(1_019)
@@ -898,7 +907,6 @@ func test_a_return_pays_its_gold_xp_and_loot_once_the_moment_it_is_back_and_free
 	assert_eq(gold.amount, 142)
 	assert_eq(_xp(dispatch), [15, 15, 0, 0])
 	assert_eq(dispatch.adventurers.gear.stash, PackedStringArray([item]))
-	assert_true(dispatch.waiting_loot.is_empty())
 	assert_eq(_statuses(dispatch, 1_020), ["Resting", "Resting", "Resting", "Resting"])
 	# However many checkpoints follow, nothing is paid twice.
 	dispatch.checkpoint(9_000)
@@ -921,30 +929,6 @@ func test_healing_and_injuries_count_from_the_return_not_from_the_checkpoint_aft
 	assert_eq(dispatch.status("bram", 1_022), "Injured · 0:08")
 
 
-func test_loot_that_finds_the_stash_full_waits_and_keeps_its_party_home_while_the_rest_is_paid() -> void:
-	var gold := Gold.new(0)
-	var dispatch := _goblins_with_loot()
-	dispatch.gold = gold
-	var item := Gear.loot(dispatch.outings[0]["seed"], "E")
-	for i: int in dispatch.adventurers.gear.stash_cap:
-		assert_true(dispatch.adventurers.gear.stow("belt"))
-	dispatch.checkpoint(1_020)
-	assert_eq(dispatch.waiting_loot, [{"quest": "goblins", "party": PackedStringArray(["bram", "ilse"]), "item": item}])
-	assert_eq(dispatch.adventurers.gear.stash, PackedStringArray(["belt", "belt", "belt", "belt", "belt", "belt"]))
-	assert_eq(gold.amount, 42)
-	assert_eq(_xp(dispatch), [15, 15, 0, 0])
-	assert_eq(_statuses(dispatch, 1_020), ["Waiting on loot", "Waiting on loot", "Resting", "Resting"])
-	assert_false(dispatch.can_go("bram", 1_020))
-	assert_true(dispatch.can_go("tobin", 1_020))
-	assert_eq(dispatch.party_refusal("rats", Fixtures.party(dispatch, ["tobin", "bram"]), 1_020), "Bram can't go")
-	assert_false(dispatch.send("rats", Fixtures.party(dispatch, ["bram"]), 1, 1_020))
-	# However long it waits, it waits, and nothing more is paid.
-	dispatch.checkpoint(9_000)
-	assert_eq(dispatch.waiting_loot.size(), 1)
-	assert_eq(gold.amount, 42)
-	assert_false(dispatch.can_go("ilse", 9_000))
-
-
 func test_an_unread_debrief_saved_before_xp_came_home_with_the_party_gives_its_gold_and_xp_at_the_first_checkpoint() -> void:
 	var file := ConfigFile.new()
 	file.set_value("gold", "saved", 100)
@@ -952,7 +936,7 @@ func test_an_unread_debrief_saved_before_xp_came_home_with_the_party_gives_its_g
 	file.set_value("dispatch", "checked_at", 1_000)
 	assert_eq(file.save(SAVE_PATH), OK)
 	var gold := Gold.load_or_start(SAVE_PATH)
-	var dispatch := Dispatch.load_or_start(SAVE_PATH, 1_000)
+	var dispatch := _seasoned(Dispatch.load_or_start(SAVE_PATH, 1_000))
 	dispatch.gold = gold
 	assert_eq(_xp(dispatch), [0, 0, 0, 0])
 	dispatch.checkpoint(1_000)
@@ -974,7 +958,6 @@ func test_a_debrief_saved_before_reading_paid_is_not_paid_again_on_load() -> voi
 	assert_eq(gold.amount, 640)
 	assert_eq(_xp(dispatch), [0, 0, 0, 0])
 	assert_eq(dispatch.adventurers.gear.stash, PackedStringArray())
-	assert_true(dispatch.waiting_loot.is_empty())
 	assert_true(dispatch.can_go("bram", 1_000))
 
 
@@ -1033,7 +1016,8 @@ func test_one_checkpoint_after_an_absence_equals_checkpointing_every_second() ->
 	assert_eq(runs[1].tries, runs[0].tries)
 	assert_eq(_xp(runs[1]), _xp(runs[0]))
 	assert_eq(runs[1].adventurers.gear.stash, runs[0].adventurers.gear.stash)
-	assert_eq(runs[1].waiting_loot, runs[0].waiting_loot)
+	assert_eq([runs[1].sold_items, runs[1].sold_gold], [runs[0].sold_items, runs[0].sold_gold])
+	assert_eq(runs[1].adventurers.levels, runs[0].adventurers.levels)
 
 
 func test_a_save_from_before_debriefs_loads_with_none_and_nothing_lost() -> void:
@@ -1050,7 +1034,7 @@ func test_a_save_from_before_debriefs_loads_with_none_and_nothing_lost() -> void
 	var gold := Gold.load_or_start(SAVE_PATH)
 	var dispatch := Dispatch.load_or_start(SAVE_PATH, 1_050)
 	dispatch.gold = gold
-	assert_true(dispatch.waiting_loot.is_empty())
+	assert_eq(dispatch.needs_you_count(), 0)
 	assert_eq(gold.amount, 640)
 	assert_eq(dispatch.seconds_left(dispatch.outings[0], 1_050), 1)
 	assert_eq(dispatch.injury_left("tobin", 1_050), 150)
@@ -1084,7 +1068,7 @@ func test_every_member_of_a_returning_party_gains_an_equal_share_of_its_xp_and_a
 
 ## Each starter's XP after `party` comes back from `quest`, sent with a seed that ends in `success`.
 func _xp_from(quest: String, party: PackedStringArray, success: bool) -> Array[int]:
-	var dispatch := _guild(1_000)
+	var dispatch := _seasoned(_guild(1_000))
 	assert_true(dispatch.send(quest, Fixtures.party(dispatch, party), _seed(quest, party, success), 1_000))
 	dispatch.checkpoint(1_000 + int(Dispatch.QUESTS[quest]["seconds"]))
 	return _xp(dispatch)
@@ -1139,7 +1123,7 @@ func test_each_quest_takes_its_own_seconds_and_a_success_gives_its_party_its_own
 	for quest: String in Dispatch.QUESTS:
 		if Dispatch.is_story(quest) or Dispatch.is_floor(quest) or Dispatch.is_elite(quest):
 			continue
-		var dispatch := _guild(1_000)
+		var dispatch := _seasoned(_guild(1_000))
 		# Alone, so his share is the whole; rank E, so rank D quests take him, and rank D for rank C.
 		dispatch.adventurers.roster["bram"]["rank"] = "D" if Dispatch.QUESTS[quest]["rank"] == "C" else "E"
 		assert_true(dispatch.send(quest, Fixtures.party(dispatch, ["bram"]), _seed(quest, ["bram"], true), 1_000), quest)
@@ -1160,6 +1144,9 @@ func test_an_unread_debrief_saved_before_smaller_rewards_pays_the_gold_it_holds_
 	var adventurers := Adventurers.new(EVERYONE)
 	adventurers.gain_xp("bram", 20)
 	adventurers.gain_xp("ilse", 20)
+	# At level 10, so the 20 XP is short of a level-up and stays banked.
+	for adventurer: String in EVERYONE:
+		adventurers.levels[adventurer] = 10
 	adventurers.write(file)
 	file.set_value("dispatch", "checked_at", 1_000)
 	assert_eq(file.save(SAVE_PATH), OK)
@@ -1171,34 +1158,128 @@ func test_an_unread_debrief_saved_before_smaller_rewards_pays_the_gold_it_holds_
 	assert_eq(_xp(dispatch), [20, 20, 0, 0])
 
 
-func test_xp_banks_past_several_level_ups_and_an_adventurer_with_one_waiting_can_still_be_sent() -> void:
+func test_xp_from_a_return_applies_every_level_up_it_is_enough_for_at_once_and_the_member_can_still_be_sent() -> void:
 	var dispatch := _guild(1_000)
 	var party: PackedStringArray = ["bram", "ilse"]
 	var now := 1_000
-	for quest: int in 2:
-		assert_true(dispatch.send("goblins", Fixtures.party(dispatch, party), _seed("goblins", party, true), now))
-		# Back after 20 s, then healed to full before the next.
-		now += 1_000
-		dispatch.checkpoint(now)
-	# 15 XP each a goblin camp shared by two: two are enough for level 2 (10) and level 3 (20).
-	assert_eq(dispatch.adventurers.xp["bram"], 30)
-	assert_true(dispatch.adventurers.level_up_ready("bram"))
-	assert_true(dispatch.can_go("bram", now))
-	assert_eq(dispatch.adventurers.level_up("bram").size(), 9)
-	assert_eq(dispatch.adventurers.xp["bram"], 20)
-	assert_true(dispatch.adventurers.level_up_ready("bram"))
-	dispatch.adventurers.level_up("bram")
+	assert_true(dispatch.send("goblins", Fixtures.party(dispatch, party), _seed("goblins", party, true), now))
+	now += 1_000
+	dispatch.checkpoint(now)
+	# 15 XP each: level 2 takes 10, and 5 is left toward level 3's 20.
+	assert_eq(dispatch.adventurers.levels["bram"], 2)
+	assert_eq(dispatch.adventurers.xp["bram"], 5)
+	assert_true(dispatch.send("goblins", Fixtures.party(dispatch, party), _seed("goblins", party, true), now))
+	now += 1_000
+	dispatch.checkpoint(now)
+	# Another 15: 20 is enough for level 3, with nothing left.
 	assert_eq(dispatch.adventurers.levels["bram"], 3)
 	assert_eq(dispatch.adventurers.xp["bram"], 0)
 	assert_false(dispatch.adventurers.level_up_ready("bram"))
-	assert_eq(dispatch.adventurers.levels["ilse"], 1)
+	assert_true(dispatch.can_go("bram", now))
+	# Only those who gained XP.
+	assert_eq(dispatch.adventurers.levels["tobin"], 1)
+
+
+func test_one_return_giving_xp_for_several_levels_applies_them_all_with_the_gains_level_up_draws() -> void:
+	# Goblin camp alone gives Tobin 30 XP: enough for level 2 (10) and level 3 (20) at once.
+	var dispatch := _guild(1_000)
+	assert_true(dispatch.send("goblins", Fixtures.party(dispatch, ["tobin"]), _seed("goblins", ["tobin"], true), 1_000))
+	dispatch.checkpoint(1_020)
+	assert_eq(dispatch.adventurers.levels["tobin"], 3)
+	assert_eq(dispatch.adventurers.xp["tobin"], 0)
+	# Each level's gains are those a level-up by hand draws for the same adventurer and level.
+	var by_hand := Adventurers.new(EVERYONE)
+	by_hand.gain_xp("tobin", 30)
+	var gains := [by_hand.level_up("tobin"), by_hand.level_up("tobin")]
+	var history: Array = dispatch.adventurers.history["tobin"]
+	assert_eq(history, [{"level": 2, "gains": gains[0]}, {"level": 3, "gains": gains[1]}])
+	assert_eq(dispatch.adventurers.stats["tobin"], by_hand.stats["tobin"])
+
+
+func test_a_failure_gives_xp_too_and_its_level_ups_apply_as_well() -> void:
+	# A failed Goblin camp gives Tobin a quarter of 30: 7, short of level 2. Two of them reach it.
+	var dispatch := _guild(1_000)
+	assert_true(dispatch.send("goblins", Fixtures.party(dispatch, ["tobin"]), _seed("goblins", ["tobin"], false), 1_000))
+	dispatch.checkpoint(2_000)
+	assert_eq([dispatch.adventurers.levels["tobin"], dispatch.adventurers.xp["tobin"]], [1, 7])
+	assert_true(dispatch.send("goblins", Fixtures.party(dispatch, ["tobin"]), _seed("goblins", ["tobin"], false), 2_000))
+	dispatch.checkpoint(3_000)
+	assert_eq([dispatch.adventurers.levels["tobin"], dispatch.adventurers.xp["tobin"]], [2, 4])
+
+
+func test_banked_training_xp_applies_every_level_up_it_is_enough_for_the_moment_it_is_banked() -> void:
+	var dispatch := _guild(1_000)
+	dispatch.adventurers.gain_xp("bram", 5)
+	assert_true(dispatch.train("bram", 1, 1_000))
+	# 20 XP banked: with the 5 held, level 2 takes 10 and 15 is left toward level 3's 20.
+	assert_eq(dispatch.stop_training("bram", 1_000 + 7_200), 20)
+	assert_eq(dispatch.adventurers.levels["bram"], 2)
+	assert_eq(dispatch.adventurers.xp["bram"], 15)
+	assert_eq(dispatch.adventurers.history["bram"].size(), 1)
+
+
+func test_a_save_with_level_ups_ready_applies_them_at_the_first_check_and_banks_the_rest() -> void:
+	var adventurers := Adventurers.new(EVERYONE)
+	adventurers.gain_xp("ilse", 35)
+	var file := ConfigFile.new()
+	adventurers.write(file)
+	file.set_value("dispatch", "checked_at", 1_000)
+	assert_eq(file.save(SAVE_PATH), OK)
+	var dispatch := Dispatch.load_or_start(SAVE_PATH, 1_000)
+	dispatch.checkpoint(1_000)
+	# 35: level 2 takes 10, level 3 20, and 5 is left.
+	assert_eq(dispatch.adventurers.levels["ilse"], 3)
+	assert_eq(dispatch.adventurers.xp["ilse"], 5)
+	assert_eq(dispatch.adventurers.levels["bram"], 1)
+
+
+func test_after_an_automatic_level_up_a_member_at_full_health_is_at_the_new_full_and_a_wounded_one_keeps_their_health_and_heals_to_it() -> void:
+	# At full health: training levels Bram up, and he is full at his new maximum.
+	var dispatch := _guild(1_000)
+	var before := dispatch.adventurers.max_health("bram")
+	assert_true(dispatch.train("bram", 1, 1_000))
+	dispatch.stop_training("bram", 1_000 + 7_200)
+	assert_eq(dispatch.adventurers.levels["bram"], 2)
+	assert_gt(dispatch.adventurers.max_health("bram"), before)
+	assert_eq(dispatch.health("bram", 8_200), dispatch.adventurers.max_health("bram"))
+	# Wounded: Tobin back from a Goblin camp hurt, with 30 XP that takes him to level 3. The level-ups
+	# heal nothing: he has what he came back with, and heals from it to the new maximum.
+	var roll_seed := _seed_hurting("goblins", "tobin")
+	var hurt := _guild(1_000)
+	var old_most := hurt.adventurers.max_health("tobin")
+	assert_true(hurt.send("goblins", Fixtures.party(hurt, ["tobin"]), roll_seed, 1_000))
+	hurt.checkpoint(1_020)
+	assert_eq(hurt.adventurers.levels["tobin"], 3)
+	var most := hurt.adventurers.max_health("tobin")
+	assert_gt(most, old_most)
+	var back_with := hurt.health("tobin", 1_020)
+	assert_lt(back_with, old_most)
+	assert_eq(hurt.wounds["tobin"], {"health": back_with, "at": 1_020})
+	var to_full := hurt.seconds_to_full("tobin", 1_020)
+	assert_gt(to_full, 0)
+	assert_lt(hurt.health("tobin", 1_020 + to_full - 1), most)
+	assert_eq(hurt.health("tobin", 1_020 + to_full), most)
+
+
+## A seed with which Tobin, alone in a guild of all four starters, succeeds on `quest` and comes back
+## below his maximum health.
+func _seed_hurting(quest: String, adventurer: String) -> int:
+	for roll_seed: int in 1_000:
+		var dispatch := _guild(1_000)
+		if not dispatch.send(quest, Fixtures.party(dispatch, [adventurer]), roll_seed, 1_000):
+			continue
+		var most := dispatch.adventurers.max_health(adventurer)
+		dispatch.checkpoint(1_000 + int(Dispatch.QUESTS[quest]["seconds"]))
+		if dispatch.gold.amount > 0 and dispatch.wounds.has(adventurer) and int(dispatch.wounds[adventurer]["health"]) < most:
+			return roll_seed
+	fail_test("no seed found")
+	return -1
 
 
 func test_a_level_up_while_out_never_changes_how_the_quest_ends() -> void:
 	var dispatch := _guild(1_000)
 	var grown := _guild(1_000)
-	for each: Dispatch in [dispatch, grown]:
-		each.adventurers.gain_xp("tobin", 1_000_000)
+	grown.adventurers.gain_xp("tobin", 1_000_000)
 	for level: int in 10:
 		grown.adventurers.level_up("tobin")
 	var chance := dispatch.success_chance("goblins", ["tobin"])
@@ -1210,6 +1291,7 @@ func test_a_level_up_while_out_never_changes_how_the_quest_ends() -> void:
 			roll_seed = candidate
 			break
 	assert_true(dispatch.send("goblins", Fixtures.party(dispatch, ["tobin"]), roll_seed, 1_000))
+	dispatch.adventurers.gain_xp("tobin", 1_000_000)
 	for level: int in 10:
 		dispatch.adventurers.level_up("tobin")
 	assert_eq(dispatch.success_chance("goblins", ["tobin"]), grown_chance)
@@ -1526,25 +1608,11 @@ func test_a_returning_partys_loot_goes_into_the_stash_the_moment_it_is_back() ->
 	assert_eq(dispatch.adventurers.gear.stash, PackedStringArray())
 	dispatch.checkpoint(1_600)
 	assert_eq(dispatch.adventurers.gear.stash, PackedStringArray([item]))
-	assert_true(dispatch.waiting_loot.is_empty())
 	# A return whose seed brings nothing adds nothing.
 	assert_true(dispatch.send("goblins", Fixtures.party(dispatch, ["tobin"]), 0, 1_600))
 	assert_eq(Gear.loot(0, "E"), "")
 	dispatch.checkpoint(2_200)
 	assert_eq(dispatch.adventurers.gear.stash, PackedStringArray([item]))
-	assert_true(dispatch.waiting_loot.is_empty())
-
-
-func test_loot_brought_to_a_full_stash_waits_instead_of_being_lost() -> void:
-	var dispatch := _guild(1_000)
-	for i: int in dispatch.adventurers.gear.stash_cap:
-		assert_true(dispatch.adventurers.gear.stow("belt"))
-	var roll_seed := _loot_seed("F")
-	var item := Gear.loot(roll_seed, "F")
-	assert_true(dispatch.send("rats", Fixtures.party(dispatch, ["bram"]), roll_seed, 1_000))
-	dispatch.checkpoint(1_060)
-	assert_eq(dispatch.waiting_loot, [{"quest": "rats", "party": PackedStringArray(["bram"]), "item": item}])
-	assert_eq(dispatch.adventurers.gear.stash, PackedStringArray(["belt", "belt", "belt", "belt", "belt", "belt"]))
 
 
 func test_gear_cannot_be_changed_while_out_and_can_once_home() -> void:
@@ -1603,19 +1671,13 @@ func test_taking_off_and_wearing_say_why_they_are_refused_out_on_a_quest_nothing
 	assert_eq(dispatch.wear_refusal("bram"), "")
 
 
-func test_gear_the_stash_and_loot_waiting_survive_save_and_load() -> void:
+func test_gear_and_the_stash_survive_save_and_load() -> void:
 	var dispatch := _guild(1_000)
 	var roll_seed := _loot_seed("E")
 	assert_true(dispatch.send("goblins", Fixtures.party(dispatch, ["tobin"]), roll_seed, 1_000))
 	dispatch.checkpoint(1_600)
 	dispatch.adventurers.gear.stow("night_cloak")
 	assert_true(dispatch.wear("ilse", dispatch.adventurers.gear.stash.size() - 1))
-	# Loot brought to a full stash waits.
-	while dispatch.adventurers.gear.stow("belt"):
-		pass
-	assert_true(dispatch.send("rats", Fixtures.party(dispatch, ["bram"]), _loot_seed("F"), 1_600))
-	dispatch.checkpoint(1_700)
-	assert_eq(dispatch.waiting_loot.size(), 1)
 	var file := ConfigFile.new()
 	dispatch.write(file)
 	assert_eq(file.save(SAVE_PATH), OK)
@@ -1626,27 +1688,18 @@ func test_gear_the_stash_and_loot_waiting_survive_save_and_load() -> void:
 	assert_eq(loaded.adventurers.stat_total("ilse", "agility"), 6)
 	assert_eq(loaded.adventurers.gear.stash[0], Gear.loot(roll_seed, "E"))
 	assert_eq(loaded.adventurers.gear.stash, dispatch.adventurers.gear.stash)
-	assert_eq(loaded.waiting_loot, dispatch.waiting_loot)
-	assert_eq(loaded.status("bram", 1_700), "Waiting on loot")
 
 
-func test_training_is_refused_with_nothing_changed_when_no_place_is_free_out_on_a_quest_waiting_on_loot_or_injured() -> void:
+func test_training_is_refused_with_nothing_changed_when_no_place_is_free_out_on_a_quest_or_injured() -> void:
 	var dispatch := _guild(1_000)
 	assert_eq(dispatch.training_refusal("bram", 0, 1_000), "No free training place — convert a Training room")
 	assert_false(dispatch.train("bram", 0, 1_000))
 	assert_true(dispatch.send("rats", Fixtures.party(dispatch, ["ilse"]), 1, 1_000))
 	assert_eq(dispatch.training_refusal("ilse", 1, 1_001), "Out on a quest")
 	assert_false(dispatch.train("ilse", 1, 1_001))
-	while dispatch.adventurers.gear.stow("belt"):
-		pass
 	dispatch.send("goblins", Fixtures.party(dispatch, ["tobin"]), _seed_with_loot("goblins", ["tobin"], false), 1_000)
 	_worn_out(dispatch, "tobin")
 	dispatch.checkpoint(1_020)
-	assert_eq(dispatch.training_refusal("tobin", 1, 1_020), "Waiting on loot")
-	assert_false(dispatch.train("tobin", 1, 1_020))
-	# Ilse's loot may wait too.
-	while not dispatch.waiting_loot.is_empty():
-		dispatch.let_loot_go(0)
 	assert_eq(dispatch.training_refusal("tobin", 1, 1_020), "Injured")
 	assert_false(dispatch.train("tobin", 1, 1_020))
 	assert_true(dispatch.training.is_empty())
@@ -1691,7 +1744,7 @@ func test_the_training_countdown_ticks_down_to_0_exactly_when_the_stint_reaches_
 
 
 func test_stopping_banks_exactly_the_stints_xp_and_frees_the_adventurer() -> void:
-	var dispatch := _guild(1_000)
+	var dispatch := _seasoned(_guild(1_000))
 	dispatch.adventurers.gain_xp("bram", 5)
 	assert_true(dispatch.train("bram", 1, 1_000))
 	assert_eq(dispatch.stop_training("bram", 1_000 + 75), 12)
@@ -1824,7 +1877,8 @@ func test_in_a_new_game_bram_and_tobin_together_have_at_least_80_on_every_rank_f
 
 func test_each_party_back_from_a_quest_adds_a_point_to_its_chance_and_both_ends_of_its_range_up_to_15() -> void:
 	var gold := Gold.new(0)
-	var dispatch := Dispatch.new(1_000)
+	# Seasoned, so no level-up grows Tobin's chance on the way.
+	var dispatch := _seasoned(Dispatch.new(1_000))
 	assert_eq(dispatch.success_chance("rats", ["tobin"]), 46)
 	# Tobin has Luck, but the range leaves a lucky break out.
 	assert_eq(dispatch.chance_range("rats", ["tobin"]), Vector2i(36, 56))
@@ -1837,8 +1891,6 @@ func test_each_party_back_from_a_quest_adds_a_point_to_its_chance_and_both_ends_
 		dispatch.checkpoint(now)
 		# A success pays gold, a failure none.
 		outcomes[dispatch.gold.amount > gold_before] += 1
-		while not dispatch.waiting_loot.is_empty():
-			dispatch.let_loot_go(0)
 		if tried == 1:
 			assert_eq(dispatch.success_chance("rats", ["tobin"]), 47)
 			assert_eq(dispatch.chance_range("rats", ["tobin"]), Vector2i(37, 57))
@@ -2080,24 +2132,20 @@ func test_dismissing_puts_their_gear_in_the_stash_in_slot_order_and_what_does_no
 	assert_true(gear.worn.has("tobin"))
 
 
-func test_dismissal_is_refused_with_nothing_changed_while_out_waiting_on_loot_or_training() -> void:
+func test_dismissal_is_refused_with_nothing_changed_while_out_or_training() -> void:
 	var dispatch := _guild(1_000)
-	while dispatch.adventurers.gear.stow("belt"):
-		pass
 	assert_true(dispatch.send("rats", Fixtures.party(dispatch, PackedStringArray(["bram"])), _seed_with_loot("rats", ["bram"], true), 1_000))
 	assert_true(dispatch.train("ilse", 1, 1_000))
 	assert_eq(dispatch.dismiss_refusal("bram"), "Out on a quest")
 	assert_eq(dispatch.dismiss_refusal("ilse"), "Training")
 	assert_eq(dispatch.dismiss_refusal("tobin"), "")
-	dispatch.checkpoint(1_100)
-	assert_eq(dispatch.dismiss_refusal("bram"), "Waiting on loot")
 	for adventurer: String in ["bram", "ilse"]:
 		assert_false(dispatch.dismiss(adventurer))
 	assert_eq(dispatch.adventurers.roster.keys(), EVERYONE)
 	assert_eq(dispatch.adventurers.gear.worn["bram"], Gear.STARTER_GEAR["bram"])
 	assert_true(dispatch.training.has("ilse"))
-	# Once the loot is let go and the training stopped, both can go.
-	dispatch.let_loot_go(0)
+	# Once home and the training stopped, both can go.
+	dispatch.checkpoint(1_100)
 	dispatch.stop_training("ilse", 1_100)
 	assert_true(dispatch.dismiss("bram"))
 	assert_true(dispatch.dismiss("ilse"))
@@ -2142,88 +2190,138 @@ func test_the_save_forgets_a_dismissed_adventurer_wounds_injury_training_and_his
 	assert_false(loaded.trained_seconds.has("bram"))
 
 
-const FULL_STASH: PackedStringArray = ["belt", "sash", "green_sash", "quiver", "red_cloak", "iron_cap"]
+## Fine items, and one Standard belt, filling a new guild's stash of 6.
+const FINE_STASH: PackedStringArray = ["goblin_bone_helm", "belt", "silver_circlet", "goblin_shield", "chapel_shield", "night_cloak"]
 
 
-## Bram and Ilse back from Goblin camp at 1_020 with 42 gold and loot, to a stash full of
-## FULL_STASH, so the loot waits.
-func _loot_to_a_full_stash() -> Dispatch:
-	var dispatch := _goblins_with_loot()
-	for item: String in FULL_STASH:
-		assert_true(dispatch.adventurers.gear.stow(item))
-	dispatch.checkpoint(1_020)
-	# The loot is none of the stash's, so where it ends up shows.
-	assert_eq(dispatch.waiting_loot.size(), 1)
-	assert_does_not_have(FULL_STASH, dispatch.waiting_loot[0]["item"])
-	return dispatch
+## A seed with which `party` on `quest` succeeds and brings an item of `quality`, sent from a guild of
+## all four starters, a lucky break counted as sending would.
+func _seed_with_quality(quest: String, party: PackedStringArray, quality: String) -> int:
+	var guild := _guild(0)
+	var luck := guild.party_stat(party, "luck")
+	for roll_seed: int in 100_000:
+		var item := Gear.loot(roll_seed, Dispatch.QUESTS[quest]["rank"], luck)
+		if item.is_empty() or Gear.ITEMS[item]["quality"] != quality:
+			continue
+		var lucky: bool = Outcome.lucky_break(roll_seed, luck) and guild.challenge_chances(quest, party).min() < Outcome.EVEN_CHANCE
+		if Outcome.roll(roll_seed, guild.success_chance(quest, party, lucky), 0, party).success:
+			return roll_seed
+	fail_test("no seed found")
+	return -1
 
 
-func test_a_swap_sells_the_chosen_stash_item_at_its_price_stows_the_loot_and_frees_the_party() -> void:
-	var dispatch := _loot_to_a_full_stash()
-	var item: String = dispatch.waiting_loot[0]["item"]
-	assert_eq(dispatch.gold.amount, 42)
-	# The sash is Standard: it sells for 3.
-	assert_true(dispatch.swap_loot(0, "sash"))
-	assert_eq(dispatch.adventurers.gear.stash, PackedStringArray(["belt", "green_sash", "quiver", "red_cloak", "iron_cap", item]))
-	assert_eq(dispatch.gold.amount, 45)
-	assert_true(dispatch.waiting_loot.is_empty())
-	assert_eq(_statuses(dispatch, 1_020), ["Resting", "Resting", "Resting", "Resting"])
-	assert_true(dispatch.send("rats", Fixtures.party(dispatch, ["bram", "ilse"]), 1, 1_020))
-
-
-func test_letting_loot_go_discards_it_leaves_the_stash_and_gold_alone_and_frees_the_party() -> void:
-	var dispatch := _loot_to_a_full_stash()
-	dispatch.let_loot_go(0)
-	assert_true(dispatch.waiting_loot.is_empty())
-	assert_eq(dispatch.adventurers.gear.stash, FULL_STASH)
-	assert_eq(dispatch.gold.amount, 42)
-	assert_eq(_statuses(dispatch, 1_020), ["Resting", "Resting", "Resting", "Resting"])
-
-
-func test_a_swap_is_refused_with_nothing_changed_when_the_chosen_item_is_no_longer_in_the_stash() -> void:
-	var dispatch := _loot_to_a_full_stash()
-	var waiting := dispatch.waiting_loot.duplicate()
-	assert_false(dispatch.swap_loot(0, "night_cloak"))
-	assert_eq(dispatch.adventurers.gear.stash, FULL_STASH)
-	assert_eq(dispatch.waiting_loot, waiting)
-	assert_eq(dispatch.gold.amount, 42)
-	assert_true(dispatch.swap_loot(0, "quiver"))
-
-
-func test_deciding_one_loot_waiting_leaves_the_others_and_their_parties_waiting() -> void:
+func test_loot_that_finds_the_stash_full_sells_the_lowest_quality_of_the_stash_and_the_new_item_at_its_armory_price() -> void:
+	# Fine loot to a stash of Fine items and one Standard belt: the belt, the worst, is sold for 3 and
+	# the loot takes its place at the end.
 	var dispatch := _guild(1_000)
-	for item: String in FULL_STASH:
+	dispatch.gold = Gold.new(0)
+	for item: String in FINE_STASH:
 		assert_true(dispatch.adventurers.gear.stow(item))
-	var goblins_seed := _seed_with_loot("goblins", ["bram", "ilse"], true)
-	var rats_seed := _seed_with_loot("rats", ["tobin"], true)
-	assert_true(dispatch.send("goblins", Fixtures.party(dispatch, ["bram", "ilse"]), goblins_seed, 1_000))
-	assert_true(dispatch.send("rats", Fixtures.party(dispatch, ["tobin"]), rats_seed, 1_000))
+	var roll_seed := _seed_with_quality("rats", ["bram"], "Fine")
+	var loot := Gear.loot(roll_seed, "F", dispatch.party_stat(["bram"], "luck"))
+	assert_true(dispatch.send("rats", Fixtures.party(dispatch, ["bram"]), roll_seed, 1_000))
+	dispatch.checkpoint(1_002)
+	assert_eq(dispatch.adventurers.gear.stash, PackedStringArray(["goblin_bone_helm", "silver_circlet", "goblin_shield", "chapel_shield", "night_cloak", loot]))
+	assert_eq(dispatch.gold.amount, 3 + 3)
+	assert_eq([dispatch.sold_items, dispatch.sold_gold], [1, 3])
+
+
+func test_loot_that_finds_the_stash_full_of_its_own_quality_or_better_is_the_one_sold_a_tie_going_to_the_new_item() -> void:
+	# Goblin camp's Standard short sword to a stash of Standard belts: a tie, so the sword is sold.
+	var dispatch := _goblins_with_loot()
+	dispatch.gold = Gold.new(0)
+	for i: int in dispatch.adventurers.gear.stash_cap:
+		assert_true(dispatch.adventurers.gear.stow("belt"))
+	assert_eq(Gear.loot(dispatch.outings[0]["seed"], "E"), "short_sword")
 	dispatch.checkpoint(1_020)
-	var rats_loot := Gear.loot(rats_seed, "F", dispatch.party_stat(["tobin"], "luck"))
-	assert_eq(dispatch.waiting_loot.size(), 2)
-	# Rats came back first, so its loot waits first.
-	assert_true(dispatch.swap_loot(1, "belt"))
-	assert_eq(dispatch.waiting_loot, [{"quest": "rats", "party": PackedStringArray(["tobin"]), "item": rats_loot}])
-	assert_eq(_statuses(dispatch, 1_020), ["Resting", "Resting", "Waiting on loot", "Resting"])
+	assert_eq(dispatch.adventurers.gear.stash, PackedStringArray(["belt", "belt", "belt", "belt", "belt", "belt"]))
+	assert_eq(dispatch.gold.amount, 42 + 3)
+	assert_eq([dispatch.sold_items, dispatch.sold_gold], [1, 3])
+	# With room, loot goes in and nothing is sold.
+	assert_true(dispatch.adventurers.gear.sell("belt", dispatch.gold))
+	var roll_seed := _seed_with_quality("rats", ["tobin"], "Fine")
+	assert_true(dispatch.send("rats", Fixtures.party(dispatch, ["tobin"]), roll_seed, 1_020))
+	dispatch.checkpoint(1_022)
+	assert_eq(dispatch.adventurers.gear.stash[-1], Gear.loot(roll_seed, "F", dispatch.party_stat(["tobin"], "luck")))
+	assert_eq([dispatch.sold_items, dispatch.sold_gold], [1, 3])
 
 
-func test_loot_waiting_survives_save_and_load_and_is_decided_after() -> void:
-	var dispatch := _loot_to_a_full_stash()
+func test_loot_to_a_full_stash_never_waits_nor_stops_its_party_going_out_training_or_being_dismissed() -> void:
+	var dispatch := _goblins_with_loot()
+	while dispatch.adventurers.gear.stow("belt"):
+		pass
+	dispatch.checkpoint(1_020)
+	assert_eq(dispatch.sold_items, 1)
+	assert_eq(dispatch.needs_you_count(), 0)
+	assert_eq(_statuses(dispatch, 1_020), ["Resting", "Resting", "Resting", "Resting"])
+	assert_true(dispatch.can_go("bram", 1_020))
+	assert_eq(dispatch.training_refusal("ilse", 1, 1_020), "")
+	assert_eq(dispatch.dismiss_refusal("bram"), "")
+	assert_true(dispatch.send("rats", Fixtures.party(dispatch, ["bram"]), 1, 1_020))
+	assert_true(dispatch.train("ilse", 1, 1_020))
+
+
+func test_the_items_full_stashes_sold_and_their_gold_are_counted_for_good_and_survive_save_and_load() -> void:
+	var dispatch := _goblins_with_loot()
+	while dispatch.adventurers.gear.stow("belt"):
+		pass
+	dispatch.checkpoint(1_020)
+	var roll_seed := _seed_with_quality("rats", ["tobin"], "Fine")
+	assert_true(dispatch.send("rats", Fixtures.party(dispatch, ["tobin"]), roll_seed, 1_020))
+	dispatch.checkpoint(1_022)
+	# The short sword, then a belt for the Fine loot: 3 each.
+	assert_eq([dispatch.sold_items, dispatch.sold_gold], [2, 6])
 	var file := ConfigFile.new()
 	dispatch.write(file)
 	assert_eq(file.save(SAVE_PATH), OK)
+	var loaded := Dispatch.load_or_start(SAVE_PATH, 1_022)
+	assert_eq([loaded.sold_items, loaded.sold_gold], [2, 6])
+	# A save from before counts none.
+	var old := ConfigFile.new()
+	old.set_value("dispatch", "checked_at", 1_000)
+	assert_eq(old.save(SAVE_PATH), OK)
+	var from_old := Dispatch.load_or_start(SAVE_PATH, 1_000)
+	assert_eq([from_old.sold_items, from_old.sold_gold], [0, 0])
 
-	var loaded := Dispatch.load_or_start(SAVE_PATH, 1_020)
-	var gold := Gold.new(10)
-	loaded.gold = gold
-	assert_eq(loaded.waiting_loot, dispatch.waiting_loot)
-	assert_eq(_statuses(loaded, 1_020), ["Waiting on loot", "Waiting on loot", "Resting", "Resting"])
-	assert_true(loaded.swap_loot(0, "quiver"))
-	assert_eq(gold.amount, 13)
-	assert_eq(loaded.adventurers.gear.stash[-1], dispatch.waiting_loot[0]["item"])
+
+func test_loot_waiting_in_an_old_save_is_stowed_oldest_first_as_far_as_it_fits_the_rest_sold_and_nothing_waits_after_loading() -> void:
+	var file := ConfigFile.new()
+	file.set_value("dispatch", "waiting_loot", [
+		{"quest": "rats", "party": PackedStringArray(["bram"]), "item": "night_cloak"},
+		{"quest": "goblins", "party": PackedStringArray(["ilse", "tobin"]), "item": "sash"},
+		{"quest": "wolves", "party": PackedStringArray(["maren"]), "item": "chapel_plate"},
+	])
+	file.set_value("dispatch", "checked_at", 1_000)
+	var adventurers := Adventurers.new(EVERYONE)
+	adventurers.gear.stash = PackedStringArray(["goblin_bone_helm", "silver_circlet", "goblin_shield", "chapel_shield", "moonherb_staff"])
+	adventurers.write(file)
+	assert_eq(file.save(SAVE_PATH), OK)
+	var dispatch := Dispatch.load_or_start(SAVE_PATH, 1_000)
+	dispatch.gold = Gold.new(0)
+	# Nobody is held back by it, and Needs you has nothing.
+	assert_eq(_statuses(dispatch, 1_000), ["Resting", "Resting", "Resting", "Resting"])
+	assert_true(dispatch.can_go("ilse", 1_000))
+	assert_eq(dispatch.needs_you_count(), 0)
+	dispatch.checkpoint(1_000)
+	# The night cloak, oldest, takes the last place. The Standard sash is then the worst and is sold
+	# for 3; the Legendary chapel plate takes the place of the first Fine item, sold for 15.
+	assert_eq(dispatch.adventurers.gear.stash, PackedStringArray(["silver_circlet", "goblin_shield", "chapel_shield", "moonherb_staff", "night_cloak", "chapel_plate"]))
+	assert_eq(dispatch.gold.amount, 3 + 15)
+	assert_eq([dispatch.sold_items, dispatch.sold_gold], [2, 18])
+	# Stowed once: later checkpoints and a save and load bring none of it back.
+	dispatch.checkpoint(2_000)
+	assert_eq(dispatch.gold.amount, 18)
+	var again := ConfigFile.new()
+	dispatch.write(again)
+	assert_eq(again.save(SAVE_PATH), OK)
+	var reloaded := Dispatch.load_or_start(SAVE_PATH, 2_000)
+	reloaded.gold = Gold.new(0)
+	reloaded.checkpoint(2_000)
+	assert_eq(reloaded.gold.amount, 0)
+	assert_eq(reloaded.adventurers.gear.stash, dispatch.adventurers.gear.stash)
 
 
-func test_unread_debriefs_from_before_put_their_loot_in_the_stash_on_load_and_what_finds_it_full_waits() -> void:
+func test_unread_debriefs_from_before_put_their_loot_in_the_stash_on_load_and_what_finds_it_full_sells_the_worst() -> void:
 	var file := ConfigFile.new()
 	file.set_value("dispatch", "debriefs", [
 		# Unread, with the chapel plate swapped in already: only the night cloak is still to stow.
@@ -2240,58 +2338,10 @@ func test_unread_debriefs_from_before_put_their_loot_in_the_stash_on_load_and_wh
 	var dispatch := Dispatch.load_or_start(SAVE_PATH, 1_000)
 	dispatch.gold = gold
 	dispatch.checkpoint(1_000)
-	assert_eq(gold.amount, 3)
-	assert_eq(dispatch.waiting_loot, [{"quest": "rats", "party": PackedStringArray(["bram"]), "item": "night_cloak"}])
-	assert_eq(dispatch.adventurers.gear.stash, PackedStringArray(["belt", "green_sash", "quiver", "red_cloak", "iron_cap", "chapel_plate"]))
-	assert_eq(_statuses(dispatch, 1_000), ["Waiting on loot", "Resting", "Resting", "Resting"])
-
-
-func test_needs_you_counts_each_loot_waiting_and_every_level_up_ready_together_as_one() -> void:
-	var dispatch := _loot_to_a_full_stash()
-	# Goblin camp's 15 XP each is enough for Bram's and Ilse's level 2.
-	assert_eq(dispatch.ready_to_level(), PackedStringArray(["bram", "ilse"]))
-	assert_eq(dispatch.needs_you_count(), 2)
-	dispatch.adventurers.level_up("bram")
-	assert_eq(dispatch.ready_to_level(), PackedStringArray(["ilse"]))
-	assert_eq(dispatch.needs_you_count(), 2)
-	dispatch.adventurers.level_up("ilse")
-	assert_eq(dispatch.needs_you_count(), 1)
-	dispatch.let_loot_go(0)
-	assert_eq(dispatch.needs_you_count(), 0)
-	dispatch.adventurers.gain_xp("tobin", 10)
-	assert_eq(dispatch.ready_to_level(), PackedStringArray(["tobin"]))
-	assert_eq(dispatch.needs_you_count(), 1)
-
-
-func test_loot_waiting_stows_itself_oldest_first_once_the_stash_has_room_at_a_checkpoint_freeing_its_party() -> void:
-	var dispatch := _guild(1_000)
-	for item: String in FULL_STASH:
-		assert_true(dispatch.adventurers.gear.stow(item))
-	var goblins_seed := _seed_with_loot("goblins", ["bram", "ilse"], true)
-	var rats_seed := _seed_with_loot("rats", ["tobin"], true)
-	assert_true(dispatch.send("goblins", Fixtures.party(dispatch, ["bram", "ilse"]), goblins_seed, 1_000))
-	assert_true(dispatch.send("rats", Fixtures.party(dispatch, ["tobin"]), rats_seed, 1_000))
-	dispatch.checkpoint(1_020)
-	var rats_loot := Gear.loot(rats_seed, "F", dispatch.party_stat(["tobin"], "luck"))
-	var goblins_loot := Gear.loot(goblins_seed, "E", dispatch.party_stat(["bram", "ilse"], "luck"))
-	# A full stash keeps both waiting, checkpoint after checkpoint.
-	dispatch.checkpoint(1_021)
-	assert_eq(dispatch.waiting_loot.size(), 2)
-	assert_eq(dispatch.adventurers.gear.stash, FULL_STASH)
-	# One sold: room for one, which the rats' loot, back first, takes; the goblins' still waits.
-	assert_true(dispatch.adventurers.gear.sell("belt", dispatch.gold))
-	dispatch.checkpoint(1_022)
-	assert_eq(dispatch.adventurers.gear.stash, PackedStringArray(["sash", "green_sash", "quiver", "red_cloak", "iron_cap", rats_loot]))
-	assert_eq(dispatch.waiting_loot, [{"quest": "goblins", "party": PackedStringArray(["bram", "ilse"]), "item": goblins_loot}])
-	assert_eq(_statuses(dispatch, 1_022), ["Waiting on loot", "Waiting on loot", "Resting", "Resting"])
-	assert_true(dispatch.send("rats", Fixtures.party(dispatch, ["tobin"]), rats_seed, 1_022))
-	# Another sold: the goblins' loot goes in too, and Bram and Ilse are free.
-	assert_true(dispatch.adventurers.gear.sell("sash", dispatch.gold))
-	dispatch.checkpoint(1_023)
-	assert_eq(dispatch.adventurers.gear.stash[-1], goblins_loot)
-	assert_true(dispatch.waiting_loot.is_empty())
-	assert_false(dispatch.loot_waiting("bram"))
-	assert_false(dispatch.loot_waiting("ilse"))
+	# The Fine night cloak finds the stash full: the Standard belt, the oldest of the worst, is sold.
+	assert_eq(gold.amount, 3 + 3)
+	assert_eq(dispatch.adventurers.gear.stash, PackedStringArray(["green_sash", "quiver", "red_cloak", "iron_cap", "chapel_plate", "night_cloak"]))
+	assert_eq(_statuses(dispatch, 1_000), ["Resting", "Resting", "Resting", "Resting"])
 
 
 func test_a_party_coming_home_earns_1_2_or_3_reputation_for_a_success_at_rank_f_e_or_d_and_loses_1_for_a_failure_never_below_0() -> void:

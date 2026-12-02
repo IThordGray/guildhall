@@ -319,102 +319,58 @@ func _button_texts(node: Node) -> Array[String]:
 	return texts
 
 
-# Goblin camp's Goblin-bone helm waits for a full stash whose items sell for 60, 3, 15, 3, 3 and 15.
-func _helm_waiting() -> void:
-	_dispatch.adventurers.gear.stash = PackedStringArray(["moonweave_robe", "belt", "night_cloak", "sash", "quiver", "chapel_shield"])
-	_dispatch.waiting_loot.append({"quest": "goblins", "party": PackedStringArray(["bram", "ilse"]), "item": "goblin_bone_helm"})
-
-
-func test_needs_you_shows_a_row_per_loot_waiting_and_one_for_every_level_up_ready_and_hides_once_nothing_waits() -> void:
+func test_needs_you_never_shows_loot_or_level_ups_and_shows_a_death_as_its_only_kind_of_row() -> void:
 	var board := _quests()
 	var header := board.get_node("Scroll/Box/NeedsYouHeader") as Control
 	var rows := board.get_node("Scroll/Box/NeedsYou")
-	assert_false(header.visible)
-	_helm_waiting()
+	# A full stash and level-ups as ready as an old save can hold them: nothing for Needs you.
+	_dispatch.adventurers.gear.stash = PackedStringArray(["moonweave_robe", "belt", "night_cloak", "sash", "quiver", "chapel_shield"])
 	_dispatch.adventurers.gain_xp("tobin", 10)
-	_dispatch.adventurers.gain_xp("maren", 10)
 	board.show_board(Board.new(), _dispatch, 1_000)
-	assert_true(header.visible)
-	assert_eq((header.get_node("Count") as Label).text, "2")
-	assert_eq(rows.get_child_count(), 2)
-	assert_eq(_texts(rows.get_child(0)), ["Stash full", "Goblin camp brought Goblin-bone helm"] as Array[String])
-	assert_has(_texts(rows.get_child(1)), "Level up ready")
-	assert_has(_texts(rows.get_child(1)), "Tobin, Maren")
-	# Nothing changed: the rows are the same ones.
-	var first := rows.get_child(0)
-	board.show_board(Board.new(), _dispatch, 1_001)
-	assert_same(rows.get_child(0), first)
-	# Decided, and a level-up taken: one row left.
-	_dispatch.let_loot_go(0)
-	_dispatch.adventurers.level_up("tobin")
-	board.show_board(Board.new(), _dispatch, 1_002)
-	assert_eq((header.get_node("Count") as Label).text, "1")
-	assert_eq(rows.get_child_count(), 1)
-	assert_has(_texts(rows.get_child(0)), "Maren")
-	assert_does_not_have(_texts(rows.get_child(0)), "Tobin, Maren")
-	_dispatch.adventurers.level_up("maren")
-	board.show_board(Board.new(), _dispatch, 1_003)
 	assert_false(header.visible)
 	assert_eq(rows.get_child_count(), 0)
-
-
-func test_decide_opens_the_loot_then_the_stash_cheapest_first_in_place_and_done_closes_it() -> void:
-	_helm_waiting()
-	var board := _quests()
-	var rows := board.get_node("Scroll/Box/NeedsYou")
-	var done := board.get_node("Scroll/Box/NeedsYouHeader/Done") as Button
-	assert_false(done.visible)
-	_button(rows, "Decide ›").pressed.emit()
-	assert_true(done.visible)
-	assert_null(_button(rows, "Decide ›"))
-	var texts := _texts(rows)
-	assert_eq(texts.slice(0, 5), ["Stash full", "Goblin camp · Bram, Ilse", "Goblin-bone helm", "Fine ·", "Strength +1 · Defence +2"] as Array[String])
-	# Cheapest first, items of one price in the order they came into the stash.
-	var names: Array[String] = []
-	for item: String in ["belt", "sash", "quiver", "night_cloak", "chapel_shield", "moonweave_robe"]:
-		names.append(Gear.ITEMS[item]["name"])
-	var shown: Array[String] = []
-	for text: String in texts:
-		if text in names:
-			shown.append(text)
-	assert_eq(shown, names)
-	assert_eq(_button_texts(rows), ["Swap · +3g", "Swap · +3g", "Swap · +3g", "Swap · +15g", "Swap · +15g", "Swap · +60g", "Let the Goblin-bone helm go"] as Array[String])
-	watch_signals(board)
-	_button(rows, "Swap · +15g").pressed.emit()
-	assert_signal_emitted_with_parameters(board, "swap_pressed", [0, "night_cloak"])
-	_button(rows, "Let the Goblin-bone helm go").pressed.emit()
-	assert_signal_emitted_with_parameters(board, "let_go_pressed", [0])
-	done.pressed.emit()
-	assert_false(done.visible)
-	assert_not_null(_button(rows, "Decide ›"))
-	assert_null(_button(rows, "Let the Goblin-bone helm go"))
-
-
-func test_an_open_decision_stays_on_its_loot_when_other_loot_comes_and_closes_once_it_is_decided() -> void:
-	_helm_waiting()
-	var board := _quests()
-	var rows := board.get_node("Scroll/Box/NeedsYou")
-	_button(rows, "Decide ›").pressed.emit()
-	# Other loot comes in after it: the helm's stays open.
-	_dispatch.waiting_loot.append({"quest": "rats", "party": PackedStringArray(["tobin"]), "item": "sash"})
+	# A death not yet seen is a row, the count says so, and nothing else joins it.
+	_dispatch.fallen.append({"name": "Maren", "quest": "elite_1", "at": 1_000})
 	board.show_board(Board.new(), _dispatch, 1_001)
-	assert_not_null(_button(rows, "Let the Goblin-bone helm go"))
-	assert_null(_button(rows, "Let the Sash go"))
-	# The helm swapped in, the rats' loot waits closed.
-	assert_true(_dispatch.swap_loot(0, "belt"))
-	board.show_board(Board.new(), _dispatch, 1_002)
+	assert_true(header.visible)
+	assert_eq((header.get_node("Count") as Label).text, "1")
 	assert_eq(rows.get_child_count(), 1)
-	assert_not_null(_button(rows, "Decide ›"))
-	assert_false((board.get_node("Scroll/Box/NeedsYouHeader/Done") as Button).visible)
+	assert_has(_texts(rows.get_child(0)), "Maren fell")
+	# Nothing changed: the row is the same one.
+	var first := rows.get_child(0)
+	board.show_board(Board.new(), _dispatch, 1_002)
+	assert_same(rows.get_child(0), first)
+	for text: String in ["Stash full", "Level up ready"]:
+		assert_does_not_have(_texts(board), text)
+	assert_null(board.get_node_or_null("Scroll/Box/NeedsYouHeader/Done"))
 
 
-func test_open_on_the_level_up_row_asks_to_level_up_the_first_with_one_ready() -> void:
-	_dispatch.adventurers.gain_xp("maren", 10)
-	_dispatch.adventurers.gain_xp("ilse", 10)
-	var board := _quests()
-	watch_signals(board)
-	_button(board.get_node("Scroll/Box/NeedsYou"), "Open ›").pressed.emit()
-	assert_signal_emitted_with_parameters(board, "level_up_pressed", ["ilse"])
+func test_the_adventurer_screen_has_no_level_up_button_and_always_shows_xp_toward_the_next_level() -> void:
+	var sheet := _screen("res://screens/adventurer.tscn") as Adventurer
+	# As much XP as an old save could hold with a level-up ready.
+	_dispatch.adventurers.gain_xp("bram", 15)
+	sheet.show_adventurer("bram", _dispatch, 1, 1_000)
+	var xp := sheet.get_node("Box/Scroll/Content/Card/Header/Row/Words/Xp") as Control
+	assert_true(xp.visible)
+	assert_eq((xp.get_node("Text") as Label).text, "15 / 10")
+	assert_null(sheet.get_node_or_null("Box/Scroll/Content/Card/Header/Row/Words/LevelUp"))
+	for button: Node in sheet.find_children("*", "Button", true, false):
+		assert_false((button as Button).text.begins_with("Level up"), (button as Button).text)
+	# A visitor hides the XP; the adventurer shown again brings it back.
+	sheet.show_visitor(Recruits.candidate_for(0, 1_000_000, PackedStringArray()), false, "", true)
+	assert_false(xp.visible)
+	sheet.show_adventurer("bram", _dispatch, 1, 1_000)
+	assert_true(xp.visible)
+
+
+func test_a_roster_row_never_marks_a_level_up() -> void:
+	var roster := _screen("res://screens/roster.tscn") as Roster
+	_dispatch.adventurers.gain_xp("bram", 15)
+	roster.show_dispatch(_dispatch, 1_000)
+	var row := _rows(roster)[0]
+	assert_has(_texts(row), "Bram")
+	assert_does_not_have(_texts(row), "LV UP")
+	assert_null(row.find_child("LevelUp", true, false))
 
 
 # A candidate's or the walk-in's card in `section` of `roster`, Candidates or WalkIn, at `index`:
@@ -580,16 +536,12 @@ func test_each_party_shows_a_row_with_where_it_is_in_its_cycle_which_a_tick_upda
 	assert_eq([healing.value, healing.max_value], [3.0, 6.0])
 	board.show_board(Board.new(), _dispatch, 1_010)
 	assert_eq(_words_shown(other), ["F", "The Grey Owls", "Waiting for a quest"] as Array[String])
-	# Loot waiting stops it, in coral; someone training stops it too; with Auto off, it is home.
-	_dispatch.waiting_loot.append({"quest": "rats", "party": PackedStringArray(["tobin", "maren"]), "item": "belt"})
-	board.show_board(Board.new(), _dispatch, 1_010)
-	var stopped := other.find_children("*", "Label", true, false).filter(func(label: Label) -> bool: return label.text.begins_with("Stopped"))
-	assert_eq((stopped[0] as Label).text, "Stopped · loot waiting")
-	assert_eq((stopped[0] as Label).theme_type_variation, &"AlertSmall")
-	_dispatch.waiting_loot.clear()
+	# Someone training stops it, in coral; with Auto off, it is home.
 	_dispatch.training["maren"] = 1_010
 	board.show_board(Board.new(), _dispatch, 1_010)
-	assert_has(_words_shown(other), "Stopped · training")
+	var stopped := other.find_children("*", "Label", true, false).filter(func(label: Label) -> bool: return label.text.begins_with("Stopped"))
+	assert_eq((stopped[0] as Label).text, "Stopped · training")
+	assert_eq((stopped[0] as Label).theme_type_variation, &"AlertSmall")
 	parties.set_auto(home, false)
 	board.show_board(Board.new(), _dispatch, 1_010)
 	assert_eq(_words_shown(other), ["F", "The Grey Owls", "Home", "Auto"] as Array[String])

@@ -181,6 +181,9 @@ func test_each_elite_is_a_rank_c_150_s_quest_on_its_floor_paying_3_times_its_gol
 func test_a_successful_elite_pays_its_gold_xp_rank_c_reputation_loot_and_3_of_its_floors_material_and_explores_nothing() -> void:
 	var gold := _dispatch.gold.amount
 	var stash := _dispatch.adventurers.gear.stash.size()
+	# Level 10, whose next level needs 450 XP, so the XP stays banked.
+	for adventurer: String in PAIR:
+		_dispatch.adventurers.levels[adventurer] = 10
 	_send("elite_2", PAIR, true, 2_000)
 	_dispatch.checkpoint(2_149)
 	assert_eq(_dispatch.labyrinth.materials, {})
@@ -237,15 +240,17 @@ func test_a_failed_elite_that_kills_a_whole_party_leaves_the_party_gone_and_gear
 	gear.worn["ilse"] = {"weapon": "oak_staff", "head": "pointed_hat"}
 	gear.stash_cap = gear.stash.size() + 1
 	var stash := gear.stash.size()
-	_send("elite_3", ["ilse"], false, 2_000)
+	var outing := _send("elite_3", ["ilse"], false, 2_000)
 	_dispatch.checkpoint(2_150)
 	assert_false(_dispatch.adventurers.roster.has("ilse"))
 	assert_eq(_dispatch.adventurers.parties.party(party_id), {})
 	assert_eq(_dispatch.adventurers.parties.parties.size(), 1)
-	# One item fits, her head's, first in slot order; the rest are lost, and the loot waits for room.
+	# One item fits, her head's, first in slot order, and the rest are lost. The loot then finds the
+	# stash full: a Standard forest cloak, no better than the Standard hat, so the loot is the one sold.
+	assert_eq(Gear.loot(outing["seed"], "C", outing["luck"]), "forest_cloak")
 	assert_eq(gear.stash.size() - stash, 1)
 	assert_eq(gear.stash[-1], "pointed_hat")
-	assert_eq(_dispatch.waiting_loot.size(), 1)
+	assert_eq(_dispatch.sold_items, 1)
 	assert_eq(_dispatch.fallen.size(), 1)
 	assert_eq(_dispatch.fallen[0]["name"], "Ilse")
 	# The rest of the guild goes on.

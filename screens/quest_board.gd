@@ -3,13 +3,6 @@ extends Control
 
 ## The player asked to send a party on `quest`, a key of Dispatch.QUESTS.
 signal send_pressed(quest: String)
-## The player chose to sell `stash_item`, an item id in the stash, to make room for the loot waiting
-## at `index` in Dispatch.waiting_loot.
-signal swap_pressed(index: int, stash_item: String)
-## The player chose to let the loot waiting at `index` in Dispatch.waiting_loot go.
-signal let_go_pressed(index: int)
-## The player asked to level up `adventurer`, the first with a level-up ready.
-signal level_up_pressed(adventurer: String)
 ## The player saw the death at `index` in Dispatch.fallen.
 signal fallen_seen(index: int)
 ## The player turned Auto on or off for the party with `party`, its id (Parties).
@@ -60,15 +53,11 @@ var _unknown_shown: Dictionary[String, int] = {}
 var _meta: Dictionary[String, Label] = {}
 ## The board's slots shown, so the rows change only when the board does.
 var _shown: PackedStringArray = PackedStringArray()
-## What the Needs you rows were built from: the loot waiting, the deaths not yet seen, who has a
-## level-up ready, the decision open and, while one is, the stash. They are rebuilt only when one of
-## those changes.
-var _needs_you_shown: Array = []
-## The loot waiting as last shown, and where in it the loot whose decision is open is; -1 for none.
-var _loot_shown: Array[Dictionary] = []
-var _deciding: int = -1
-## The dispatch last shown, so opening or closing a decision shows at once; and the board and time
-## last shown with it, so turning the window shows each row's time left in the new layout at once.
+## The deaths not yet seen the Needs you rows were built from, so they are rebuilt only when those
+## change.
+var _needs_you_shown: PackedInt32Array = PackedInt32Array()
+## The dispatch, board and time last shown, so turning the window shows each row's time left in the
+## new layout at once.
 var _dispatch: Dispatch
 var _board: Board
 var _now: int = 0
@@ -90,7 +79,6 @@ var _landscape: bool = false
 
 @onready var _needs_you_header: Control = $Scroll/Box/NeedsYouHeader
 @onready var _needs_you_count: Label = $Scroll/Box/NeedsYouHeader/Count
-@onready var _done: Button = $Scroll/Box/NeedsYouHeader/Done
 @onready var _needs_you: VBoxContainer = $Scroll/Box/NeedsYou
 @onready var _parties_section: Control = $Scroll/Box/PartiesSection
 @onready var _party_list: VBoxContainer = $Scroll/Box/PartyList
@@ -191,7 +179,6 @@ func _ready() -> void:
 		_rows[quest] = _tap_row(row, send_pressed.emit.bind(quest))
 		_rows[quest].visible = false
 		_list.add_child(_rows[quest])
-	_done.pressed.connect(_decide.bind(-1))
 
 
 ## Landscape shows how many parties are out beside the title, puts each party row's faces and Auto
@@ -205,10 +192,9 @@ func set_landscape(landscape: bool) -> void:
 		show_board(_board, _dispatch, _now, _auto_unlocked, _story, _rank_c)
 
 
-## Shows what needs the player in `dispatch` (deaths not yet seen, loot that found the stash full,
-## and level-ups ready) and every party with where it is at `now` and its Auto, then the open story
-## quests in `story` (Dispatch.open_story_quests) in a Story band, hidden with none, then the quests
-## in `board`'s slots in order, each with the time until it leaves the board, and beside the board's
+## Shows what needs the player in `dispatch` (deaths not yet seen) and every party with where it is
+## at `now` and its Auto, then the open story quests in `story` (Dispatch.open_story_quests) in a
+## Story band, hidden with none, then the quests in `board`'s slots in order, each with the time until it leaves the board, and beside the board's
 ## label, while a slot is empty, the soonest refill. An unknown challenge shows the time to its reveal
 ## while the Map room is revealing it. Each party's Auto shows only once the guild has
 ## `auto_unlocked` it, and its Elite only once the guild has also reached `rank_c`.
@@ -465,48 +451,18 @@ func _show_challenges(dispatch: Dispatch) -> void:
 
 
 func _show_needs_you(dispatch: Dispatch) -> void:
-	var waiting := dispatch.waiting_loot
-	# The decision open stays open on the same loot when other loot comes or goes.
-	if _deciding >= 0 and waiting != _loot_shown:
-		_deciding = waiting.find(_loot_shown[_deciding])
-	var ready := dispatch.ready_to_level()
-	var stash := dispatch.adventurers.gear.stash if _deciding >= 0 else PackedStringArray()
 	var unseen := dispatch.unseen_fallen()
-	var shown := [waiting.duplicate(), unseen, ready, _deciding, stash.duplicate()]
-	if shown == _needs_you_shown:
+	if unseen == _needs_you_shown:
 		return
-	_needs_you_shown = shown
-	_loot_shown = waiting.duplicate()
+	_needs_you_shown = unseen
 	for row: Node in _needs_you.get_children():
 		_needs_you.remove_child(row)
 		row.queue_free()
 	for i: int in unseen:
 		_needs_you.add_child(_fallen_row(i, dispatch.fallen[i]))
-	for i: int in waiting.size():
-		_needs_you.add_child(_decision(i, dispatch) if i == _deciding else _loot_row(i, waiting[i]))
-	if not ready.is_empty():
-		_needs_you.add_child(_level_up_row(ready, dispatch.adventurers.roster))
 	_needs_you_count.text = str(dispatch.needs_you_count())
 	_needs_you_header.visible = _needs_you.get_child_count() > 0
 	_needs_you.visible = _needs_you_header.visible
-	_done.visible = _deciding >= 0
-
-
-# Opens the decision on the loot waiting at `index`, or closes it for -1, at once.
-func _decide(index: int) -> void:
-	_deciding = index
-	_show_needs_you(_dispatch)
-
-
-# The row for `waiting`, the loot at `index` that found the stash full, with Decide.
-func _loot_row(index: int, waiting: Dictionary) -> Control:
-	var item: String = waiting["item"]
-	var decide := Button.new()
-	decide.text = "Decide ›"
-	decide.theme_type_variation = &"GoldLink"
-	decide.pressed.connect(_decide.bind(index))
-	var sub := "%s brought %s" % [Dispatch.QUESTS[waiting["quest"]]["name"], Gear.ITEMS[item]["name"]]
-	return Touch.whole_card(_needs_you_row(Adventurer.item_icon(item, 3), _label("Stash full", &"AlertTitle"), sub, decide), decide)
 
 
 # The row saying who died in `death`, the death at `index` in Dispatch.fallen, and on which elite,
@@ -537,111 +493,6 @@ static func _needs_you_row(picture: Control, title: Label, sub: String, action: 
 	row.theme_type_variation = &"CardRow"
 	row.add_child(line)
 	return row
-
-
-# The decision on the loot waiting at `index` in `dispatch`: the loot, then every stash item, the
-# cheapest first, each with Swap at the gold it sells for, then Let it go.
-func _decision(index: int, dispatch: Dispatch) -> Control:
-	var waiting := dispatch.waiting_loot[index]
-	var gear := dispatch.adventurers.gear
-	var item: String = waiting["item"]
-	var title := _label("Stash full", &"AlertTitle")
-	title.autowrap_mode = TextServer.AUTOWRAP_OFF
-	var who_text: String = Dispatch.QUESTS[waiting["quest"]]["name"]
-	# A party all dead names nobody.
-	var names := _names(waiting["party"], dispatch.adventurers.roster)
-	if not names.is_empty():
-		who_text += " · " + names
-	var who := _label(who_text, &"Secondary")
-	who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	who.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	var top := HBoxContainer.new()
-	top.add_theme_constant_override("separation", 24)
-	top.add_child(title)
-	top.add_child(who)
-	var loot := PanelContainer.new()
-	loot.theme_type_variation = &"CardGold"
-	var quality: String = Gear.ITEMS[item]["quality"]
-	var quality_label := _label(quality + " ·", StringName("Item" + quality))
-	quality_label.autowrap_mode = TextServer.AUTOWRAP_OFF
-	var bonus := Adventurer.bonus_label(item)
-	bonus.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var quality_and_bonus := HBoxContainer.new()
-	quality_and_bonus.add_theme_constant_override("separation", 16)
-	quality_and_bonus.add_child(quality_label)
-	quality_and_bonus.add_child(bonus)
-	loot.add_child(_item_line(item, 3, _label(Gear.ITEMS[item]["name"], &"RowTitle"), quality_and_bonus))
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 24)
-	box.add_child(top)
-	box.add_child(loot)
-	box.add_child(_label("Make room: one of these goes, sold at its Armory price.", &"Secondary"))
-	var order: Array = range(gear.stash.size())
-	order.sort_custom(func(a: int, b: int) -> bool:
-		var price_a := Gear.price(gear.stash[a])
-		var price_b := Gear.price(gear.stash[b])
-		return price_a < price_b or (price_a == price_b and a < b))
-	var stash_list := VBoxContainer.new()
-	stash_list.add_theme_constant_override("separation", 0)
-	for at: int in order:
-		var stash_item := gear.stash[at]
-		var swap := Button.new()
-		swap.text = "Swap · +%dg" % Gear.price(stash_item)
-		swap.theme_type_variation = &"SmallButton"
-		swap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		swap.pressed.connect(swap_pressed.emit.bind(index, stash_item))
-		var kind := _label("%s · %s" % [Gear.ITEMS[stash_item]["quality"], Gear.SLOTS[Gear.ITEMS[stash_item]["slot"]]], &"Caption")
-		kind.autowrap_mode = TextServer.AUTOWRAP_OFF
-		kind.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		var line := _item_line(stash_item, 2, Adventurer.item_name(stash_item), kind)
-		line.add_child(swap)
-		var row := PanelContainer.new()
-		row.theme_type_variation = &"ProgressRow"
-		row.add_child(line)
-		stash_list.add_child(Touch.whole_card(row, swap))
-	box.add_child(stash_list)
-	var let_go := Button.new()
-	let_go.text = "Let the %s go" % Gear.ITEMS[item]["name"]
-	let_go.theme_type_variation = &"AlertLink"
-	let_go.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	let_go.pressed.connect(let_go_pressed.emit.bind(index))
-	box.add_child(let_go)
-	var row := PanelContainer.new()
-	row.theme_type_variation = &"CardRow"
-	row.add_child(box)
-	return row
-
-
-# `item`'s icon at `icon_scale` beside `name_label` with `details` under it.
-static func _item_line(item: String, icon_scale: int, name_label: Label, details: Control) -> HBoxContainer:
-	var words := VBoxContainer.new()
-	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	words.alignment = BoxContainer.ALIGNMENT_CENTER
-	words.add_child(name_label)
-	words.add_child(details)
-	var line := HBoxContainer.new()
-	line.add_theme_constant_override("separation", 24)
-	line.add_child(Adventurer.item_icon(item, icon_scale))
-	line.add_child(words)
-	return line
-
-
-# The row naming everyone in `ready` with a level-up ready, whose Open levels up the first.
-func _level_up_row(ready: PackedStringArray, roster: Dictionary) -> Control:
-	var open := Button.new()
-	open.text = "Open ›"
-	open.theme_type_variation = &"GoldLink"
-	open.pressed.connect(level_up_pressed.emit.bind(ready[0]))
-	return Touch.whole_card(_needs_you_row(_tokens(ready, roster), _label("Level up ready", &"RowTitle"), _names(ready, roster), open), open)
-
-
-# The names of those in `party` still in `roster`, comma-separated.
-static func _names(party: PackedStringArray, roster: Dictionary) -> String:
-	var names := PackedStringArray()
-	for adventurer: String in party:
-		if adventurer in roster:
-			names.append(roster[adventurer]["name"])
-	return ", ".join(names)
 
 
 # A row per party, rebuilt only when a party is made, goes or changes members; each tick changes only
@@ -773,8 +624,7 @@ static func _draw_knob(switch: Button) -> void:
 
 
 # Shows party `id` in `parts` as it is at `now`: its name and rank, its Auto, and where it is: its
-# quest with a bar and the time left while out; else stopped on loot waiting for the player; home
-# with Auto off; and with Auto on, stopped on someone training, healing with a bar and the time
+# quest with a bar and the time left while out; else home with Auto off; and with Auto on, stopped on someone training, healing with a bar and the time
 # until it is ready, or waiting for a quest that suits it.
 func _show_party(parts: PartyRow, id: String, dispatch: Dispatch, now: int) -> void:
 	var parties := dispatch.adventurers.parties
@@ -801,9 +651,6 @@ func _show_party(parts: PartyRow, id: String, dispatch: Dispatch, now: int) -> v
 		parts.status.text = Dispatch.QUESTS[outing["quest"]]["name"]
 		from = outing["since"]
 		to = dispatch.back_at(outing)
-	elif Array(members).any(dispatch.loot_waiting):
-		parts.status.text = "Stopped · loot waiting"
-		look = &"AlertSmall"
 	elif not on:
 		parts.status.text = "Home"
 	else:

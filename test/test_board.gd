@@ -100,7 +100,6 @@ func _play(sends: Array, halls: PackedInt64Array, end: int, step: int, rank: Str
 		if send[1] >= 0:
 			# The board the player picks from.
 			dispatch.checkpoint(now)
-			while not dispatch.waiting_loot.is_empty(): dispatch.let_loot_go(0)
 			board.refill(dispatch, now, _done_by(halls, now), map_tiers, PackedInt64Array(), rank)
 			var party: PackedStringArray = send[2]
 			var quest := board.slots[send[1]]
@@ -287,7 +286,6 @@ func test_a_rank_f_guild_is_offered_every_rank_f_and_e_quest_in_turn_never_one_t
 		assert_true(board.send(dispatch, _quest_from(board, i % 3), Fixtures.party(dispatch, ["bram"]), 1, now, NO_HALLS))
 		now += 3_600
 		dispatch.checkpoint(now)
-		while not dispatch.waiting_loot.is_empty(): dispatch.let_loot_go(0)
 		board.refill(dispatch, now, NO_HALLS)
 		for quest: String in board.slots:
 			if quest != "":
@@ -314,7 +312,6 @@ func test_with_one_rank_e_party_rank_d_quests_reach_a_rank_e_guilds_board() -> v
 		assert_true(board.send(dispatch, _quest_from(board, i % 3), ["maren"], 1, now, NO_HALLS, PackedInt64Array(), PackedInt64Array(), PackedInt64Array(), "E"), str(i))
 		now += 3_600
 		dispatch.checkpoint(now)
-		while not dispatch.waiting_loot.is_empty(): dispatch.let_loot_go(0)
 		board.refill(dispatch, now, NO_HALLS, PackedInt64Array(), PackedInt64Array(), "E")
 	assert_eq(seen_ranks, {"F": true, "E": true, "D": true})
 

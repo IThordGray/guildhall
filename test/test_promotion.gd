@@ -173,7 +173,6 @@ func test_a_slot_due_before_a_promotion_fills_at_the_old_rank_and_later_refills_
 		assert_true(board.send(dispatch, sent, ["maren"], 1, now, NO_HALLS, PackedInt64Array(), PackedInt64Array(), PackedInt64Array(), GUILD), str(i))
 		now += 3_600
 		dispatch.checkpoint(now)
-		while not dispatch.waiting_loot.is_empty(): dispatch.let_loot_go(0)
 		board.refill(dispatch, now, NO_HALLS, PackedInt64Array(), PackedInt64Array(), GUILD)
 		for quest: String in board.slots:
 			if quest != "":
@@ -213,16 +212,32 @@ func test_a_long_absence_counts_each_members_expected_successes_by_rank_rounded_
 	assert_true(parties.move("ilse", Parties.NEW_PARTY, dispatch))
 	assert_true(parties.move("maren", parties.party_of("ilse"), dispatch))
 	parties.set_auto(parties.party_of("ilse"), true)
-	# Ilse and Maren on Safe take only the rank F town well, a true 95%. With room for one item, the
-	# second, in cycle 7, waits and stops them: 7 × 0.95 = 6.65 successes each, 6 counted.
-	dispatch.adventurers.gear.stash_cap = 1
+	# Level 40, whose next level needs over a million XP, so no level-up changes what they take.
+	for member: String in EVERYONE:
+		dispatch.adventurers.levels[member] = 40
+	# Ilse and Maren on Safe take only the rank F town well, a true 95%, a cycle every 255.194 seconds
+	# on three slots: 52_050 seconds averaged are 203.96 cycles, 204 tries, 183.56 reputation (+1 a
+	# success, -1 a failure), 183 counted, and 193.76 successes each, 193 counted, however the
+	# averages are chunked.
+	dispatch.adventurers.gear.stash_cap = 100_000
 	var board := Board.new()
 	board.reception_slots = 3
 	board.refill(dispatch, START, PackedInt64Array(), PackedInt64Array(), PackedInt64Array(), "F")
-	Auto.checkpoint(dispatch, board, START + 52_050 + Auto.REPLAY_SECONDS, PackedInt64Array())
-	assert_eq(dispatch.tries, {"well": 7})
+	# The averaged part on its own, as the absence's checkpoint settles it.
+	Auto._settle(dispatch, board, START + 52_050, PackedInt64Array(), PackedInt64Array(), PackedInt64Array(), PackedInt64Array(), "F", true)
+	assert_eq(dispatch.tries, {"well": 204})
+	assert_eq(dispatch.reputation, 183)
 	for member: String in ["ilse", "maren"]:
-		assert_eq(dispatch.adventurers.successes[member], {"F": 6}, member)
+		assert_eq(dispatch.adventurers.successes[member], {"F": 193}, member)
+	# The three hours played out after add their own tries, each a success or not: a success gains
+	# the guild 1 reputation and a failure loses 1, so the reputation tells how many succeeded.
+	Auto.checkpoint(dispatch, board, START + 52_050 + Auto.REPLAY_SECONDS, PackedInt64Array())
+	assert_eq(dispatch.tries.keys(), ["well"])
+	var played: int = dispatch.tries["well"] - 204
+	assert_gt(played, 0)
+	var played_successes: int = (dispatch.reputation - 183 + played) / 2
+	for member: String in ["ilse", "maren"]:
+		assert_eq(dispatch.adventurers.successes[member], {"F": 193 + played_successes}, member)
 	# Bram and Tobin, Auto off, stayed home.
 	assert_eq(dispatch.adventurers.successes["bram"], {})
 
