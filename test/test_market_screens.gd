@@ -1,7 +1,7 @@
 extends GutTest
 
 const MainScript: GDScript = preload("res://main.gd")
-const SAVE_PATH: String = "user://test_town_screens_save.cfg"
+const SAVE_PATH: String = "user://test_market_screens_save.cfg"
 ## Seed 7's stock in period 100, and in period 101.
 const STOCK_100: Array = [
 	["Red cloak", "Standard · Charm · Presence +1", "12g"],
@@ -24,12 +24,17 @@ var _layer: CanvasLayer
 var _main: Control = null
 ## When the next stock comes in, in a test that waits for it.
 var _rollover: int = 0
+## The window's size and design size before a test turns it, put back after.
+var _window_size: Vector2i
+var _content_size: Vector2i
 
 
 func before_each() -> void:
 	_layer = CanvasLayer.new()
 	_layer.layer = 128
 	add_child_autofree(_layer)
+	_window_size = get_window().size
+	_content_size = get_window().content_scale_size
 
 
 func after_each() -> void:
@@ -37,6 +42,8 @@ func after_each() -> void:
 	if _main != null:
 		_main.free()
 		_main = null
+	get_window().size = _window_size
+	get_window().content_scale_size = _content_size
 	MainScript.set("save_path", "user://save.cfg")
 	DirAccess.remove_absolute(SAVE_PATH)
 
@@ -205,62 +212,78 @@ func _tick(main: Control) -> void:
 	(main.get_node("Tick") as Timer).timeout.emit()
 
 
-# A new game with the town open and the Market shown, 1000 seconds into a stock period.
+# The Hall's Market button in `main`.
+func _market_button(main: Control) -> Button:
+	return main.get_node("Body/HallView/Scroll/Box/Top/Header/Market") as Button
+
+
+# Turns the window wider than tall when `landscape`, else taller than wide.
+func _turn(landscape: bool) -> void:
+	get_window().size = Vector2i(1920, 1080) if landscape else Vector2i(1080, 1920)
+	await wait_process_frames(2)
+	assert_eq(_main.get("_landscape"), landscape)
+
+
+# A new game with the Market open and shown, 1000 seconds into a stock period.
 func _at_the_market() -> Control:
 	var main := _new_game()
 	_set_time(main, _next_period_start() + 1_000)
 	(main.get("_goals") as Goals).unlocked.append(Market.UNLOCK)
 	_tick(main)
 	await wait_process_frames(2)
-	await _tap_on(main.get_node("Body/HallView/Scroll/Box/Top/Header/Switch/Row/Town") as Control)
-	await wait_process_frames(1)
-	await _tap_on(main.get_node("Body/Town/Box/Plan/Market") as Control)
+	await _tap_on(_market_button(main))
 	await wait_process_frames(1)
 	return main
 
 
-func test_the_hall_town_switch_is_hidden_until_the_town_is_unlocked_then_switches_the_hall_tab_between_the_hall_and_the_town() -> void:
+func test_the_market_button_shows_at_the_end_of_the_hall_header_only_once_the_market_is_unlocked_in_portrait_and_landscape() -> void:
 	var main := _new_game()
-	var hall := main.get_node("Body/HallView") as Control
-	var town := main.get_node("Body/Town") as Control
-	var title := hall.get_node("Scroll/Box/Top/Header/Title") as Control
-	var hall_switch := hall.get_node("Scroll/Box/Top/Header/Switch") as Control
-	await wait_process_frames(2)
-	assert_true(title.is_visible_in_tree())
-	assert_false(hall_switch.is_visible_in_tree())
+	var header := main.get_node("Body/HallView/Scroll/Box/Top/Header") as Control
+	var title := header.get_node("Title") as Control
+	var button := _market_button(main)
+	for landscape: bool in [false, true]:
+		await _turn(landscape)
+		assert_true(title.is_visible_in_tree(), str(landscape))
+		assert_false(button.is_visible_in_tree(), str(landscape))
 	(main.get("_goals") as Goals).unlocked.append(Market.UNLOCK)
 	_tick(main)
-	await wait_process_frames(2)
-	assert_true(hall_switch.is_visible_in_tree())
-	await _tap_on(hall_switch.get_node("Row/Town") as Control)
-	assert_true(town.visible)
-	assert_false(hall.visible)
-	assert_true((main.get_node("TabBar/Tabs/Hall") as Button).button_pressed)
-	assert_has(_shown_texts(town), "Market")
-	# Another tab and back keeps the town for the session.
-	await _tap_on(main.get_node("TabBar/Tabs/Quests") as Control)
-	assert_false(town.visible)
-	await _tap_on(main.get_node("TabBar/Tabs/Hall") as Control)
-	assert_true(town.visible)
-	assert_false(hall.visible)
-	await _tap_on(town.get_node("Box/Header/Switch/Row/Hall") as Control)
-	assert_true(hall.visible)
-	assert_false(town.visible)
-	# The switch on each shows where it is.
-	assert_true((hall_switch.get_node("Row/Hall") as Button).button_pressed)
-	assert_true((town.get_node("Box/Header/Switch/Row/Town") as Button).button_pressed)
+	for landscape: bool in [false, true]:
+		await _turn(landscape)
+		assert_true(button.is_visible_in_tree(), str(landscape))
+		assert_eq(button.text, "Market")
+		# Last in the header, at its right end, beside the title on the same row.
+		assert_eq(button.get_index(), header.get_child_count() - 1, str(landscape))
+		assert_almost_eq(button.get_global_rect().end.x, header.get_global_rect().end.x, 1.0, str(landscape))
+		assert_gt(button.get_global_rect().position.x, title.get_global_rect().end.x, str(landscape))
+		assert_true(header.get_global_rect().encloses(button.get_global_rect()), str(landscape))
 
 
-func test_the_market_opens_from_the_town_full_screen_and_back_returns_to_the_town() -> void:
+func test_the_market_button_opens_the_market_full_screen_and_back_returns_to_the_hall() -> void:
 	var main := await _at_the_market()
-	var town := main.get_node("Body/Town") as Control
+	var hall := main.get_node("Body/HallView") as Control
 	var market := main.get_node("Body/Market") as Control
 	assert_true(market.visible)
-	assert_false(town.visible)
+	assert_false(hall.visible)
+	assert_true((main.get_node("TabBar/Tabs/Hall") as Button).button_pressed)
 	assert_eq(_stock_rows(market).size(), Market.STOCK_SIZE)
 	await _tap_on(market.get_node("Box/Back") as Control)
 	assert_false(market.visible)
-	assert_true(town.visible)
+	assert_true(hall.visible)
+
+
+func test_there_is_no_town_view_and_no_hall_town_switch_only_the_market_button() -> void:
+	var main := _new_game()
+	(main.get("_goals") as Goals).unlocked.append(Market.UNLOCK)
+	_tick(main)
+	await wait_process_frames(2)
+	var hall := main.get_node("Body/HallView") as Control
+	assert_true(hall.is_visible_in_tree())
+	assert_true(_market_button(main).is_visible_in_tree())
+	assert_false(main.has_node("Body/Town"))
+	assert_false(hall.has_node("Scroll/Box/Top/Header/Switch"))
+	assert_false(ResourceLoader.exists("res://screens/town.tscn"))
+	assert_does_not_have(_shown_texts(main), "Town")
+	assert_has(_shown_texts(main), "Market")
 
 
 func test_buying_confirms_on_the_card_then_pays_puts_the_item_in_the_stash_and_the_row_shows_sold() -> void:
@@ -350,7 +373,7 @@ func test_a_refusal_shows_on_the_card_and_cancel_changes_nothing() -> void:
 	assert_eq(_shown_texts(_stock_rows(market)[0])[2], "%dg" % price)
 
 
-# A new game 3 seconds before a new stock, with gold, the town open and the Market shown, on a
+# A new game 3 seconds before a new stock, with gold, the Market open and shown, on a
 # seed whose first item changes at the rollover, so the old and new stock can be told apart.
 # `_rollover` is when the new stock comes in.
 func _at_the_market_before_a_new_stock() -> Control:
@@ -365,8 +388,7 @@ func _at_the_market_before_a_new_stock() -> Control:
 	(main.get("_gold") as Gold).amount = 500
 	_tick(main)
 	await wait_process_frames(2)
-	await _tap_on(main.get_node("Body/HallView/Scroll/Box/Top/Header/Switch/Row/Town") as Control)
-	await _tap_on(main.get_node("Body/Town/Box/Plan/Market") as Control)
+	await _tap_on(_market_button(main))
 	return main
 
 

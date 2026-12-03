@@ -66,8 +66,6 @@ var _buy_slot: int = -1
 var _buying: String = ""
 ## The labyrinth material SELL_MATERIAL sells all of.
 var _material: String = ""
-## Whether the Hall tab shows the town instead of the hall, for this session.
-var _in_town: bool = false
 ## The adventurer the Adventurer screen shows, or last showed.
 var _shown_adventurer: String = ""
 ## The candidate's slot, or Roster.WALK_IN, the Adventurer screen shows instead; Roster.NO_VISITOR
@@ -91,7 +89,6 @@ var _portrait_places: Dictionary[Control, Array] = {}
 @onready var _parties_label: Label = $TopBar/Row/PartiesLabel
 @onready var _body: Control = $Body
 @onready var _hall_view: HallView = $Body/HallView
-@onready var _town: TownScreen = $Body/Town
 @onready var _market_screen: MarketScreen = $Body/Market
 @onready var _storeroom_screen: StoreroomScreen = $Body/Storeroom
 @onready var _board: QuestBoard = $Body/QuestBoard
@@ -146,9 +143,7 @@ func _ready() -> void:
 		_storeroom.keep_upgrades = on
 		_checkpoint(now))
 	_hall_view.goals_card.claim_pressed.connect(_on_claim_pressed)
-	_hall_view.town_pressed.connect(_show_town.bind(true))
-	_town.hall_pressed.connect(_show_town.bind(false))
-	_town.market_pressed.connect(_open_market)
+	_hall_view.market_pressed.connect(_open_market)
 	_market_screen.back_pressed.connect(_close_market)
 	_market_screen.buy_pressed.connect(func(slot: int, item: String) -> void:
 		_buy_slot = slot
@@ -370,8 +365,7 @@ func _checkpoint(now: int) -> void:
 	_walk_in_badge.visible = not _walk_ins.walk_in.is_empty()
 	_hall_view.show_state(_hall, _dispatch, _quest_board.filled(), now)
 	_hall_view.goals_card.show_goals(_goals, _dispatch, _hall, _dispatch.story_done, now)
-	_hall_view.show_town_switch(_goals.is_unlocked(Market.UNLOCK))
-	_town.show_town(_dispatch.outings.size())
+	_hall_view.show_market_button(_goals.is_unlocked(Market.UNLOCK))
 	if _market_screen.visible:
 		_market_screen.show_market(_market, _dispatch.adventurers.gear, _dispatch.labyrinth, _dispatch.outings.size(), now)
 	var story := _dispatch.open_story_quests(_goals.unlocked)
@@ -591,22 +585,15 @@ func _close_storeroom() -> void:
 	_hall_view.show()
 
 
-# Shows the town in the Hall tab's place when `town`, else the hall.
-func _show_town(town: bool) -> void:
-	_in_town = town
-	_hall_view.visible = not town
-	_town.visible = town
-
-
 func _open_market() -> void:
 	_market_screen.show_market(_market, _dispatch.adventurers.gear, _dispatch.labyrinth, _dispatch.outings.size(), _now())
-	_town.hide()
+	_hall_view.hide()
 	_market_screen.show()
 
 
 func _close_market() -> void:
 	_market_screen.hide()
-	_town.show()
+	_hall_view.show()
 
 
 func _on_send_pressed(quest: String) -> void:
@@ -881,10 +868,7 @@ func _on_go_send() -> void:
 
 
 func _on_tab_pressed(tab: BaseButton) -> void:
-	# The Hall tab keeps the hall or the town, whichever was shown last.
-	var hall_tab := tab == $TabBar/Tabs/Hall
-	_hall_view.visible = hall_tab and not _in_town
-	_town.visible = hall_tab and _in_town
+	_hall_view.visible = tab == $TabBar/Tabs/Hall
 	_market_screen.hide()
 	_storeroom_screen.hide()
 	_roster.hide()
@@ -928,7 +912,6 @@ func _lay_out() -> void:
 	_picker.set_landscape(landscape)
 	_reception.set_landscape(landscape)
 	_labyrinth.set_landscape(landscape)
-	_town.set_landscape(landscape)
 	_market_screen.set_landscape(landscape)
 	_storeroom_screen.set_landscape(landscape)
 	if not landscape:
