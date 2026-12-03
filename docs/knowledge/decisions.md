@@ -21,9 +21,10 @@ the browser, then ends deployed. Later milestones get a `/to-spec` when they sta
 - **Core: you run the guild, rooms run the chores.** A chore the player repeats gets handed off,
   usually to a room they already build (Auto after 10 sends by hand is the pattern). The player
   works on buildings, rules and orders, not on adventurers one by one.
-- **Now:** the delegation batch, in order: loot never blocks and level-ups apply themselves ·
-  Storeroom rules · 4 gear slots · Outfit · party orders with Explore · a Market button on the Hall
-  (no Town view until a second place) · the Desk, goal strip and tabs Desk | Hall | Work | People.
+- **Now:** the delegation batch. Done: loot never blocks and level-ups apply themselves ·
+  Storeroom rules · 4 gear slots. Next, when the human asks: Outfit · party orders with Explore · a
+  Market button on the Hall (no Town view until a second place) · the Desk, goal strip and tabs
+  Desk | Hall | Work | People. Plan: `.shipyard/work/delegation/spec.md`.
 - **Later, not planned yet:** rank C's wing and tier 4, floors 4–6, the Notice board, renting rooms.
 - Single-player for good: no multiplayer is planned.
 - **Later, not planned yet:** battery use (a phone emptied in a day of play: frames drawn while
@@ -40,7 +41,7 @@ the browser, then ends deployed. Later milestones get a `/to-spec` when they sta
   and levels (four stats behind power, player-pressed level-ups by hidden growth) · M9b health and
   damage (heals over time, heavy damage injures; no death until recruitment exists) · M10 challenges
   and ranks (hidden difficulty, class coverage, forecast as a range, reveal on return) · M11 gear
-  and loot (eight slots, shared stash, loot by rank and quality; design icons and faces) · M12
+  and loot (eight slots, now four, shared stash, loot by rank and quality; design icons and faces) · M12
   landscape (left rail, side-by-side screens) · board slots each refill on their own countdown ·
   swipe between adventurers · M13 recruitment (roster saved; two candidate slots refilling on their
   own countdown, all stats shown; 100 gold a hire; 4 beds +2 per Bunk room, at most

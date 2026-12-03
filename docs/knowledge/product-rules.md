@@ -198,6 +198,13 @@ it merges. Screens and wording live in the code.
   loot, softens a failure and may give a lucky break (the weakest challenge counts as just met),
   all fixed at send. What Luck does is never explained on screen, and a lucky break is never shown.
 - Every recruit arrives wearing at least a weapon.
+- Gear has four slots: Weapon, Armour, Off-hand, Charm. Head, clothes and armour items go in
+  Armour; belt, back and neck items in Charm. Every item keeps its stats and its look (it is drawn
+  on the figure where it always was). A save from before four slots keeps, in each slot, the worn
+  item with the highest bonus total, a tie going to the earlier old slot (head, clothes, armour,
+  belt, weapon, off-hand, back, neck); the rest goes to the stash once, at the first check, where a
+  full stash sells the worst and counts it. Candidates and the waiting walk-in keep the best for
+  each slot and drop the rest.
 - The picker shows the chance as a range: ±10 around what the known challenges give, an unknown
   challenge counted as an even match and a lucky break left out. Until every challenge is known the
   real chance may lie outside it.

@@ -387,6 +387,9 @@ func test_an_old_save_keeps_the_best_worn_item_per_slot_stows_the_rest_selling_w
 	# Sold at the Standard price and counted as sold.
 	assert_eq([first[2], first[3]], [2, 6])
 	assert_eq(first[4], saved_gold + 6)
+	# The left-overs are stowed once: a later tick stows and sells nothing more.
+	_main.call("_on_tick")
+	assert_eq(_snapshot(), first)
 	# The same old save again gives the same.
 	_close()
 	assert_eq(_continue_from(OLD_SAVE_PATH), first)
