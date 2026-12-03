@@ -9,8 +9,8 @@ extends RefCounted
 ## An item's score for someone counts each point it adds to the stats of the title they are
 ## outfitted toward this many times, and each other point once.
 const TARGET_WEIGHT: int = 2
-## How many outfits by hand (Gear.outfits_by_hand) earn the Outfit on return switch.
-const ON_RETURN_AFTER: int = 10
+## The Storeroom tier that brings the Outfit on return switch: the room takes the chore over.
+const ON_RETURN_TIER: int = 2
 
 
 ## The title `adventurer` is outfitted toward: as Gear.toward has it, or else their own title now.
@@ -46,11 +46,16 @@ static func everyone_home(dispatch: Dispatch) -> PackedStringArray:
 	return home
 
 
-## Outfits everyone home (`everyone_home`), as the Armory's Outfit does, and counts one outfit by
-## hand (Gear.outfits_by_hand).
+## Outfits everyone home (`everyone_home`), as the Armory's Outfit does.
 static func by_hand(dispatch: Dispatch) -> void:
 	outfit(dispatch.adventurers, everyone_home(dispatch))
-	dispatch.adventurers.gear.outfits_by_hand += 1
+
+
+## Whether the Armory shows the Outfit on return switch at `now`: once the guild's Storeroom, its
+## tiers reached at `storeroom_tiers` (Hall.tier_times), has reached ON_RETURN_TIER by then, or
+## while the switch is on, as a save from before the Storeroom brought it may have it.
+static func on_return_shown(gear: Gear, storeroom_tiers: PackedInt64Array, now: int) -> bool:
+	return gear.outfit_on_return or Dispatch.tier_at(storeroom_tiers, now) >= ON_RETURN_TIER
 
 
 ## Outfits those of `who` in the guild from the stash, in roster order. Each one's title is fixed

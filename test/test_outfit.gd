@@ -36,6 +36,15 @@ func _no_loot_seed(rank: String, luck: int) -> int:
 	return -1
 
 
+# `gear` as saved now, a copy that later changes to it leave alone.
+func _gear_saved(gear: Gear) -> ConfigFile:
+	var file := ConfigFile.new()
+	gear.write(file)
+	var saved := ConfigFile.new()
+	assert_eq(saved.parse(file.encode_to_text()), OK)
+	return saved
+
+
 # Sends `members` of `dispatch` as a party of their own on `quest` at `at`, bringing no loot.
 func _send(dispatch: Dispatch, members: PackedStringArray, quest: String, at: int) -> void:
 	var party: PackedStringArray = Fixtures.party(dispatch, members)
@@ -97,7 +106,6 @@ func test_choosing_outfit_toward_and_pins_are_saved_and_an_old_save_has_own_titl
 	gear.toward["tobin"] = "Mystic"
 	gear.pin("tobin", "weapon", true)
 	gear.pin("bram", "charm", true)
-	gear.outfits_by_hand = 4
 	gear.outfit_on_return = true
 	var file := ConfigFile.new()
 	gear.write(file)
@@ -107,7 +115,6 @@ func test_choosing_outfit_toward_and_pins_are_saved_and_an_old_save_has_own_titl
 	assert_true(loaded.pinned("tobin", "weapon"))
 	assert_true(loaded.pinned("bram", "charm"))
 	assert_false(loaded.pinned("tobin", "armour"))
-	assert_eq(loaded.outfits_by_hand, 4)
 	assert_true(loaded.outfit_on_return)
 	# A save from before Outfit: gear worn and a stash, nothing else.
 	var old := ConfigFile.new()
@@ -118,7 +125,6 @@ func test_choosing_outfit_toward_and_pins_are_saved_and_an_old_save_has_own_titl
 	assert_eq(from_old.worn["tobin"]["weapon"], "hunting_bow")
 	assert_true(from_old.toward.is_empty())
 	assert_true(from_old.pins.is_empty())
-	assert_eq(from_old.outfits_by_hand, 0)
 	assert_false(from_old.outfit_on_return)
 
 
@@ -257,20 +263,56 @@ func test_outfit_leaves_no_slot_with_a_lower_score_than_before() -> void:
 	assert_eq(count, items)
 
 
-func test_outfit_takes_in_everyone_who_can_change_gear_now_and_by_hand_counts_one_outfit() -> void:
+func test_outfit_takes_in_everyone_who_can_change_gear_now() -> void:
 	var dispatch := _guild()
 	_send(dispatch, ["bram", "tobin"], "rats", 1_000)
 	_stash(dispatch, ["goblin_slayer_blade"])
 	assert_eq(Outfit.everyone_home(dispatch), PackedStringArray(["ilse", "maren"]))
 	Outfit.by_hand(dispatch)
 	var gear := dispatch.adventurers.gear
-	assert_eq(gear.outfits_by_hand, 1)
 	# Bram, out, never takes the blade (Fighter 10 against his sword's 2), though first in the roster;
 	# Ilse takes it (Envoy 6 against her staff's 2).
 	assert_eq(gear.worn["bram"]["weapon"], "short_sword")
 	assert_eq(gear.worn["ilse"]["weapon"], "goblin_slayer_blade")
+
+
+func test_outfitting_by_hand_changes_nothing_in_the_save_beyond_what_is_worn_and_stashed() -> void:
+	var dispatch := _guild()
+	_stash(dispatch, ["goblin_slayer_blade"])
+	var gear := dispatch.adventurers.gear
+	gear.toward["tobin"] = "Mystic"
+	gear.pin("bram", "charm", true)
+	var before := _gear_saved(gear)
 	Outfit.by_hand(dispatch)
-	assert_eq(gear.outfits_by_hand, 2)
+	var after := _gear_saved(gear)
+	assert_eq(after.get_section_keys("gear"), before.get_section_keys("gear"))
+	for key: String in before.get_section_keys("gear"):
+		if key in ["worn", "stash"]:
+			assert_ne(after.get_value("gear", key), before.get_value("gear", key), key)
+		else:
+			assert_eq(after.get_value("gear", key), before.get_value("gear", key), key)
+	assert_does_not_have(after.get_section_keys("gear"), "outfits_by_hand")
+
+
+func test_the_outfit_on_return_switch_shows_once_a_storeroom_has_finished_its_second_tier_or_while_it_is_on() -> void:
+	var gear := Gear.new()
+	# No Storeroom; a tier-1 one from 1_000; its tier 2 due at 1_004.
+	assert_false(Outfit.on_return_shown(gear, PackedInt64Array(), 1_010))
+	assert_false(Outfit.on_return_shown(gear, PackedInt64Array([1_000]), 1_010))
+	assert_false(Outfit.on_return_shown(gear, PackedInt64Array([1_000, 1_004]), 1_003))
+	assert_true(Outfit.on_return_shown(gear, PackedInt64Array([1_000, 1_004]), 1_004))
+	assert_true(Outfit.on_return_shown(gear, PackedInt64Array([1_000, 1_004, 1_014]), 1_020))
+	# A save from when outfits by hand earned the switch: on, it stays shown with no Storeroom; off,
+	# its count earns nothing.
+	for on: bool in [true, false]:
+		var old := ConfigFile.new()
+		old.set_value("gear", "worn", {"tobin": {"weapon": "hunting_bow"}})
+		old.set_value("gear", "outfits_by_hand", 10)
+		old.set_value("gear", "outfit_on_return", on)
+		assert_eq(old.save(SAVE_PATH), OK)
+		var loaded := Gear.load_or_start(SAVE_PATH)
+		assert_eq(loaded.outfit_on_return, on)
+		assert_eq(Outfit.on_return_shown(loaded, PackedInt64Array(), 1_010), on)
 
 
 func test_outfit_on_return_outfits_each_party_coming_home_from_the_stash_and_nobody_else() -> void:
@@ -287,7 +329,6 @@ func test_outfit_on_return_outfits_each_party_coming_home_from_the_stash_and_nob
 		assert_eq(gear.worn["ilse"]["weapon"], "oak_staff")
 		dispatch.checkpoint(1_006)
 		assert_eq(gear.worn["ilse"]["weapon"], "moonherb_staff" if on else "oak_staff")
-		assert_eq(gear.outfits_by_hand, 0)
 
 
 func test_outfit_on_return_goes_in_the_order_parties_come_home_whatever_their_party_order() -> void:

@@ -90,9 +90,7 @@ var left_over: PackedStringArray = PackedStringArray()
 var toward: Dictionary[String, String] = {}
 ## The slots of each adventurer that Outfit leaves alone, keys of SLOTS; missing for none.
 var pins: Dictionary[String, PackedStringArray] = {}
-## How many times the player has outfitted everyone home by hand, for good.
-var outfits_by_hand: int = 0
-## Whether each party coming home is outfitted from the stash (Outfit.ON_RETURN_AFTER).
+## Whether each party coming home is outfitted from the stash (Outfit.on_return_shown).
 var outfit_on_return: bool = false
 
 
@@ -292,7 +290,6 @@ func write(file: ConfigFile) -> void:
 	file.set_value("gear", "stash", stash)
 	file.set_value("gear", "toward", toward)
 	file.set_value("gear", "pins", pins)
-	file.set_value("gear", "outfits_by_hand", outfits_by_hand)
 	file.set_value("gear", "outfit_on_return", outfit_on_return)
 
 
@@ -325,8 +322,7 @@ static func fit_to_slots(worn: Dictionary) -> Dictionary:
 
 
 ## The gear saved at `path`, or nothing worn and an empty stash when the save has none. A save from
-## before Outfit has everyone toward their own title, no pins, no outfits by hand and Outfit on
-## return off. What a save from before four slots has worn is fitted to them (`fit_to_slots`); the rest is `left_over`.
+## before Outfit has everyone toward their own title, no pins and Outfit on return off. What a save from before four slots has worn is fitted to them (`fit_to_slots`); the rest is `left_over`.
 static func load_or_start(path: String) -> Gear:
 	var gear := Gear.new()
 	var file := ConfigFile.new()
@@ -336,7 +332,6 @@ static func load_or_start(path: String) -> Gear:
 	gear.stash = file.get_value("gear", "stash", PackedStringArray())
 	gear.toward.assign(file.get_value("gear", "toward", {}))
 	gear.pins.assign(file.get_value("gear", "pins", {}))
-	gear.outfits_by_hand = int(file.get_value("gear", "outfits_by_hand", 0))
 	gear.outfit_on_return = bool(file.get_value("gear", "outfit_on_return", false))
 	for adventurer: String in gear.worn:
 		var fitted := fit_to_slots(gear.worn[adventurer])

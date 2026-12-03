@@ -5,6 +5,8 @@ extends GutTest
 
 const MainScript: GDScript = preload("res://main.gd")
 const SAVE_PATH: String = "user://test_outfit_screens_save.cfg"
+## Where a test builds a Storeroom.
+const STOREROOM_SLOT: String = "side_left"
 
 ## The screens are put on a layer above GUT's own output window.
 var _layer: CanvasLayer
@@ -46,6 +48,16 @@ func _new_game() -> Control:
 
 func _tick() -> void:
 	(_main.get_node("Tick") as Timer).timeout.emit()
+
+
+func _now() -> int:
+	return _main.call("_now")
+
+
+# Sets the game's clock to `at` and ticks.
+func _at(at: int) -> void:
+	_main.set("_clock", GameClock.new(at - Time.get_unix_time_from_system()))
+	_tick()
 
 
 func _gear() -> Gear:
@@ -129,10 +141,9 @@ func test_the_armory_shows_outfit_everyone_home_only_when_it_would_change_someth
 	assert_false(_preview().visible)
 	assert_true(_armory().visible)
 	assert_eq(_gear().worn["bram"]["weapon"], "short_sword")
-	assert_eq(_gear().outfits_by_hand, 0)
 
 
-func test_outfit_in_the_preview_applies_exactly_what_it_showed_with_no_confirm_card_and_counts_one_by_hand() -> void:
+func test_outfit_in_the_preview_applies_exactly_what_it_showed_with_no_confirm_card() -> void:
 	_new_game()
 	assert_true(_gear().stow("moonherb_staff"))
 	assert_true(_gear().stow("moss_hood"))
@@ -145,27 +156,42 @@ func test_outfit_in_the_preview_applies_exactly_what_it_showed_with_no_confirm_c
 	for change: Dictionary in shown:
 		for slot: String in change["slots"]:
 			assert_eq(_gear().worn[change["adventurer"]].get(slot, ""), change["slots"][slot][1])
-	assert_eq(_gear().outfits_by_hand, 1)
-	assert_eq(Gear.load_or_start(SAVE_PATH).outfits_by_hand, 1)
 	# Back on the Armory, nothing left to change.
 	assert_false(_preview().visible)
 	assert_true(_armory().visible)
 	assert_false((_armory().get_node("Box/Buttons/Outfit") as Control).is_visible_in_tree())
 
 
-func test_outfit_on_return_counts_outfits_by_hand_until_ten_then_shows_a_switch_off_by_default_that_is_saved() -> void:
+func test_outfit_on_return_shows_a_switch_off_by_default_and_saved_once_the_storerooms_second_tier_is_finished() -> void:
 	_new_game()
 	await _open_armory()
 	var text := _armory().get_node("Box/Scroll/Lists/OnReturn/Row/Line/Text") as Label
 	var switch := _armory().get_node("Box/Scroll/Lists/OnReturn/Row/Line/Switch") as Button
-	assert_eq(text.text, "Outfit on return: 0 / 10 by hand")
+	var caption := "Outfit on return comes with the Storeroom's second tier"
+	# No Storeroom.
+	assert_eq(text.text, caption)
+	assert_true(text.is_visible_in_tree())
 	assert_false(switch.is_visible_in_tree())
-	_gear().outfits_by_hand = 9
+	# A tier-1 Storeroom.
+	var hall := _main.get("_hall") as Hall
+	var now := _now()
+	hall.restored.append(STOREROOM_SLOT)
+	hall.converted[STOREROOM_SLOT] = {"type": "storeroom", "done_at": now - 5}
 	_tick()
-	assert_eq(text.text, "Outfit on return: 9 / 10 by hand")
+	assert_eq(hall.tier(STOREROOM_SLOT, now), 1)
+	assert_eq(text.text, caption)
 	assert_false(switch.is_visible_in_tree())
-	_gear().outfits_by_hand = 10
-	_tick()
+	# Its tier-2 upgrade, 4 s, under way until its last second.
+	hall.rank = "E"
+	var gold := _main.get("_gold") as Gold
+	gold.amount = 1_000
+	assert_true(hall.upgrade(STOREROOM_SLOT, gold, now))
+	_at(now + 3)
+	assert_eq(text.text, caption)
+	assert_false(switch.is_visible_in_tree())
+	# Finished.
+	_at(now + 4)
+	assert_eq(hall.tier(STOREROOM_SLOT, now + 4), 2)
 	assert_eq(text.text, "Outfit on return")
 	assert_true(switch.is_visible_in_tree())
 	assert_false(switch.button_pressed)
@@ -173,6 +199,23 @@ func test_outfit_on_return_counts_outfits_by_hand_until_ten_then_shows_a_switch_
 	await wait_process_frames(1)
 	assert_true(_gear().outfit_on_return)
 	assert_true(Gear.load_or_start(SAVE_PATH).outfit_on_return)
+	switch.button_pressed = false
+	await wait_process_frames(1)
+	assert_false(_gear().outfit_on_return)
+	assert_false(Gear.load_or_start(SAVE_PATH).outfit_on_return)
+	assert_true(switch.is_visible_in_tree())
+
+
+func test_a_save_with_outfit_on_return_on_and_no_storeroom_keeps_the_switch_shown_on_and_working() -> void:
+	_new_game()
+	_gear().outfit_on_return = true
+	await _open_armory()
+	var text := _armory().get_node("Box/Scroll/Lists/OnReturn/Row/Line/Text") as Label
+	var switch := _armory().get_node("Box/Scroll/Lists/OnReturn/Row/Line/Switch") as Button
+	assert_eq((_main.get("_hall") as Hall).tier_times("storeroom"), PackedInt64Array())
+	assert_eq(text.text, "Outfit on return")
+	assert_true(switch.is_visible_in_tree())
+	assert_true(switch.button_pressed)
 	switch.button_pressed = false
 	await wait_process_frames(1)
 	assert_false(_gear().outfit_on_return)

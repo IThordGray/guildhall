@@ -412,7 +412,7 @@ func _checkpoint(now: int) -> void:
 	if _adventurer.visible:
 		_show_adventurer(now)
 	if _armory.visible:
-		_armory.show_gear(_dispatch.adventurers, not _outfit_plan().is_empty())
+		_armory.show_gear(_dispatch.adventurers, not _outfit_plan().is_empty(), _hall.tier_times("storeroom"), now)
 	if _outfit.visible:
 		# Once nothing would change, such as after the party it would change left, there is nothing
 		# to preview.
@@ -758,7 +758,7 @@ func _on_sell_pressed(item: String) -> void:
 
 
 func _on_armory_pressed() -> void:
-	_armory.show_gear(_dispatch.adventurers, not _outfit_plan().is_empty())
+	_armory.show_gear(_dispatch.adventurers, not _outfit_plan().is_empty(), _hall.tier_times("storeroom"), _now())
 	_roster.hide()
 	_adventurer.hide()
 	_armory.show()

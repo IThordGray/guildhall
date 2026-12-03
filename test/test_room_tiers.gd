@@ -105,6 +105,17 @@ func test_every_type_upgrades_to_tier_2_in_4_seconds_and_tier_3_in_10_at_its_own
 		assert_false(hall.upgrade("side_left", gold, 1_019), type)
 
 
+func test_the_storerooms_tier_2_upgrade_offers_six_stash_slots_and_outfit_on_return_and_tier_3_eight_slots() -> void:
+	var gold := Gold.new(1_000)
+	var hall := _hall_with_room("storeroom", gold)
+	hall.rank = "D"
+	gold.amount = 1_000
+	assert_eq(hall.next_upgrade("side_left", 1_005)["blurb"], "+6 stash slots, Outfit on return")
+	assert_true(hall.upgrade("side_left", gold, 1_005))
+	hall.checkpoint(1_009)
+	assert_eq(hall.next_upgrade("side_left", 1_009)["blurb"], "+8 stash slots")
+
+
 func test_tier_2_is_refused_below_rank_e_and_tier_3_below_d_with_nothing_changed_but_a_bunk_room_upgrades_at_any_rank() -> void:
 	for type: String in Hall.ROOM_TYPES:
 		var gold := Gold.new(1_000)

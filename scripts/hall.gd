@@ -82,7 +82,7 @@ const ROOM_TYPES: Dictionary[String, Dictionary] = {
 	"map_room": {"name": "Map room", "blurb": "reveals quests' unknown challenges", "gold": 60, "seconds": 2, "upgrades": [{"gold": 180, "seconds": 4, "blurb": "Reveals sooner"}, {"gold": 450, "seconds": 10, "blurb": "Reveals at once"}]},
 	"training_room": {"name": "Training room", "blurb": "trains one adventurer at a time", "training_places": [1, 1, 2], "stint_xp": [Dispatch.TRAINING_MAX_XP, 40, 40], "gold": 60, "seconds": 2, "upgrades": [{"gold": 180, "seconds": 4, "blurb": "40 XP a stint"}, {"gold": 450, "seconds": 10, "blurb": "A second trainee"}]},
 	"common_room": {"name": "Common room", "blurb": "more candidates visit", "candidate_slots": [1, 2, 2], "gold": 60, "seconds": 2, "upgrades": [{"gold": 90, "seconds": 4}, {"gold": 220, "seconds": 10, "blurb": "Slots refill twice as fast"}]},
-	"storeroom": {"name": "Storeroom", "blurb": "6 more stash slots", "stash": [6, 12, 20], "gold": 60, "seconds": 2, "upgrades": [{"gold": 90, "seconds": 4, "blurb": "+6 stash slots"}, {"gold": 220, "seconds": 10, "blurb": "+8 stash slots"}]},
+	"storeroom": {"name": "Storeroom", "blurb": "6 more stash slots", "stash": [6, 12, 20], "gold": 60, "seconds": 2, "upgrades": [{"gold": 90, "seconds": 4, "blurb": "+6 stash slots, Outfit on return"}, {"gold": 220, "seconds": 10, "blurb": "+8 stash slots"}]},
 	"kitchen": {"name": "Kitchen", "blurb": "+10% XP from quests", "unlock": "kitchen", "gold": 60, "seconds": 2, "upgrades": [{"gold": 120, "seconds": 4, "blurb": "+10% XP"}, {"gold": 300, "seconds": 10, "blurb": "+10% XP"}]},
 }
 ## The guild rank upgrading a room to each tier from 2 needs: the first entry tier 2, and so on. The
