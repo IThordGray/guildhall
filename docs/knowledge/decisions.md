@@ -21,10 +21,9 @@ the browser, then ends deployed. Later milestones get a `/to-spec` when they sta
 - **Core: you run the guild, rooms run the chores.** A chore the player repeats gets handed off,
   usually to a room they already build (Auto after 10 sends by hand is the pattern). The player
   works on buildings, rules and orders, not on adventurers one by one.
-- **Now:** the delegation batch. Done: loot never blocks and level-ups apply themselves ·
-  Storeroom rules · 4 gear slots · Outfit · party orders with Explore · a Market
-  button on the Hall (no Town view until a second place) · the Desk with Needs you, and tabs
-  Desk | Hall | Work | People. Next: Since you last looked and the Hall goal strip with the Ledger. Plan: `.shipyard/work/delegation/spec.md`.
+- **Now:** the delegation batch is built (loot never blocks, Storeroom rules, 4 gear slots, Outfit,
+  party orders with Explore, a Market button, the Desk with Since you last looked and Needs you, the
+  goal strip and Ledger) and waits for the human to play it. Plan: `.shipyard/work/delegation/spec.md`.
 - **Later, not planned yet:** rank C's wing and tier 4, floors 4–6, the Notice board, renting rooms.
 - Single-player for good: no multiplayer is planned.
 - **Later, not planned yet:** battery use (a phone emptied in a day of play: frames drawn while

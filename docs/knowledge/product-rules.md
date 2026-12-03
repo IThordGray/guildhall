@@ -27,6 +27,11 @@ it merges. Screens and wording live in the code.
 - Four tabs, Desk | Hall | Work | People. The game opens on the Desk. Work shows the quest board,
   and once the labyrinth is open a Board | Labyrinth switch on each of its screens; People is the
   roster.
+- The Desk opens with Since you last looked: what changed since the player last left the Desk or the
+  app, or made a decision on it (gold held, quests and expeditions home, floors explored, items
+  sold, level-ups of those still in the guild), a line only for what changed, hidden when nothing
+  did. Its title gives the time since: minutes and seconds under an hour, then "8h 12m", then
+  "3d 4h". What they last saw is saved with the game; a save without it starts from load.
 - Portrait 9:16 and landscape, picked by the window's shape. Gold and how many parties are out are
   always on screen: in portrait in the top bar, in landscape in the left rail and screen headers.
 - No dialogs or overlay panels: everything opens as a full screen with Back (in landscape the party
@@ -118,7 +123,9 @@ it merges. Screens and wording live in the code.
 
 ## Goals
 
-- Goals show on the Hall, several at once. A goal opens when the goals before it are claimed and is
+- The Hall shows one goal strip: the first goal shown (story goals first), with Claim and a gold
+  edge while any goal is done. A tap opens the Ledger, a full screen with Back listing every shown
+  goal with Claim on done ones. A goal opens when the goals before it are claimed and is
   done when its count is met; its progress is computed from saved state, so time away can finish a
   goal but only the player claims it; a done goal also shows as a Claim row on the Desk. Claiming pays its reward and unlocks what it names, once.
 - The story chain is the guided start. Side goals run beside it and never block it.
