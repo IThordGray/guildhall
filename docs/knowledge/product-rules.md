@@ -150,8 +150,8 @@ it merges. Screens and wording live in the code.
 ## Town
 
 - The player never builds the town; places open as the guild grows. Once "Rank up to E" is
-  claimed, a Hall | Town switch on the Hall shows the Town view in the Hall's place; each place
-  opens as a full screen with Back. The first place is the Market.
+  claimed, a Market button in the Hall's header opens the Market as a full screen with Back. Until
+  a second town place exists there is no Town view.
 - The Market sells 4 gear items a "day" (2880 s stand-in), Standard or Fine, at 4 times their sell
   price; the stock is drawn from saved state and the day alone, so away equals watching, and a
   bought item stays sold until the next day. It buys labyrinth materials (Glowmoss 4, Riverglass
