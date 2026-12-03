@@ -24,6 +24,9 @@ it merges. Screens and wording live in the code.
 
 ## Screen
 
+- Four tabs, Desk | Hall | Work | People. The game opens on the Desk. Work shows the quest board,
+  and once the labyrinth is open a Board | Labyrinth switch on each of its screens; People is the
+  roster.
 - Portrait 9:16 and landscape, picked by the window's shape. Gold and how many parties are out are
   always on screen: in portrait in the top bar, in landscape in the left rail and screen headers.
 - No dialogs or overlay panels: everything opens as a full screen with Back (in landscape the party
@@ -48,7 +51,7 @@ it merges. Screens and wording live in the code.
   the player can type over it (blank keeps the old name, at most 24 characters).
 - A party's rank is its members' ranks averaged, rounded down (F=0 … S=6).
 - Promotion is earned and free: rank E after 5 successful rank-E quests at level 3 or higher, rank
-  D after 5 successful rank-D quests at level 6 or higher, rank C after 5 rank-C quests at level 10; the player presses Promote, never
+  D after 5 successful rank-D quests at level 6 or higher, rank C after 5 rank-C quests at level 10; the player presses Promote (or Promote all on the Desk), never
   automatic, and not while out. Each member counts the quests they succeeded on by rank (averaged
   absences count their expected successes, rounded down). A promotion raises the adventurer's two
   highest stats by 1, shown like a level-up. The Adventurer screen shows progress towards the
@@ -117,7 +120,7 @@ it merges. Screens and wording live in the code.
 
 - Goals show on the Hall, several at once. A goal opens when the goals before it are claimed and is
   done when its count is met; its progress is computed from saved state, so time away can finish a
-  goal but only the player claims it. Claiming pays its reward and unlocks what it names, once.
+  goal but only the player claims it; a done goal also shows as a Claim row on the Desk. Claiming pays its reward and unlocks what it names, once.
 - The story chain is the guided start. Side goals run beside it and never block it.
 - A goal's unlock can open a story quest, the labyrinth or a room type (the Kitchen, after The cook's
   debt); a save that claimed a goal before it unlocked anything still gets the unlock.
@@ -196,7 +199,10 @@ it merges. Screens and wording live in the code.
   gold. Before that, an item the Storeroom's rules sell (unless Keep upgrades
   is on and it is an upgrade) is sold at once at its Armory price and counted the same way. Every level-up an adventurer's XP is enough for applies by itself whenever XP is added
   (returns, training, Auto, the averaged part, old saves at the next check); nobody presses
-  Level up. Needs you lists only deaths not yet seen; the Quests tab counts its rows.
+  Level up. Needs you, on the Desk, holds only decisions: a Claim row per done goal, "N can be
+  promoted" with Promote all, Rank up ready, and each death not yet seen. Back from what a row opens
+  returns to the Desk; the Desk tab counts the rows, and with none the Desk says nothing needs a
+  decision.
 - Any stash item sells from the Armory, by quality: Standard 3, Fine 15, Legendary 60 gold. Worn
   items don't sell.
 - A quest's XP is the party's total: each member gains the total ÷ party size, rounded down, but at least 1. A
