@@ -163,8 +163,8 @@ func _two_auto_parties(rules: Storeroom) -> Array:
 	var parties := dispatch.adventurers.parties
 	assert_true(parties.move("ilse", Parties.NEW_PARTY, dispatch))
 	assert_true(parties.move("maren", parties.party_of("ilse"), dispatch))
-	parties.set_auto(parties.party_of("bram"), true)
-	parties.set_auto(parties.party_of("ilse"), true)
+	parties.set_order(parties.party_of("bram"), Parties.QUESTS)
+	parties.set_order(parties.party_of("ilse"), Parties.QUESTS)
 	parties.set_mode(parties.party_of("ilse"), Parties.BOLD)
 	dispatch.adventurers.gear.stash_cap = 100_000
 	dispatch.storeroom = rules

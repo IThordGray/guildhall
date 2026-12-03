@@ -106,7 +106,7 @@ func test_auto_never_sends_a_party_on_the_sealed_gate_exact_or_averaged() -> voi
 	_claim_second_party()
 	var parties := _dispatch.adventurers.parties
 	for party: Dictionary in parties.parties:
-		parties.set_auto(party["id"], true)
+		parties.set_order(party["id"], Parties.QUESTS)
 		parties.set_mode(party["id"], Parties.BOLD)
 	# Room for all the loot, so no party stops on loot waiting.
 	_dispatch.adventurers.gear.stash_cap = 1_000

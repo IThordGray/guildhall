@@ -45,7 +45,7 @@ func _seasoned() -> void:
 
 # Turns Auto on for the party with `id`, in `mode`.
 func _auto(id: String, mode: String = Parties.SAFE) -> void:
-	_parties.set_auto(id, true)
+	_parties.set_order(id, Parties.QUESTS)
 	_parties.set_mode(id, mode)
 
 
@@ -58,7 +58,7 @@ func _out(id: String) -> Array:
 
 
 func test_auto_is_off_and_safe_until_set_both_are_saved_and_a_save_from_before_auto_loads_with_it_off() -> void:
-	assert_false(_parties.auto(_first))
+	assert_eq(_parties.order(_first), Parties.REST)
 	assert_eq(_parties.mode(_first), Parties.SAFE)
 	_auto(_first, Parties.BOLD)
 	var file := ConfigFile.new()
@@ -66,15 +66,15 @@ func test_auto_is_off_and_safe_until_set_both_are_saved_and_a_save_from_before_a
 	var again := ConfigFile.new()
 	assert_eq(again.parse(file.encode_to_text()), OK)
 	var loaded := Parties.read(again, [])
-	assert_true(loaded.auto(_first))
+	assert_eq(loaded.order(_first), Parties.QUESTS)
 	assert_eq(loaded.mode(_first), Parties.BOLD)
-	assert_false(loaded.auto(_second))
+	assert_eq(loaded.order(_second), Parties.REST)
 	assert_eq(loaded.mode(_second), Parties.SAFE)
 	var old := ConfigFile.new()
 	old.set_value("parties", "parties", [{"id": "party_1", "name": "The Iron Wolves", "seed": 1, "members": PackedStringArray(["bram"])}])
 	old.set_value("parties", "next_id", 2)
 	var from_old := Parties.read(old, [])
-	assert_false(from_old.auto("party_1"))
+	assert_eq(from_old.order("party_1"), Parties.REST)
 	assert_eq(from_old.mode("party_1"), Parties.SAFE)
 
 
@@ -200,14 +200,14 @@ func test_turning_auto_off_while_out_lets_the_party_finish_its_quest_and_stay_ho
 	Auto.checkpoint(_dispatch, board, 1_000, PackedInt64Array())
 	assert_eq(_out(_first), ["well", 1_000])
 	Auto.checkpoint(_dispatch, board, 1_001, PackedInt64Array())
-	_parties.set_auto(_first, false)
+	_parties.set_order(_first, Parties.REST)
 	Auto.checkpoint(_dispatch, board, 1_050, PackedInt64Array())
 	# Back from the well at 1_003, home, with the rats still on the board.
 	assert_eq(_dispatch.tries, {"well": 1})
 	assert_eq(_out(_first), [])
 	assert_has(board.slots, "rats")
 	# With Auto on, it would have taken them.
-	_parties.set_auto(_first, true)
+	_parties.set_order(_first, Parties.QUESTS)
 	Auto.checkpoint(_dispatch, board, 1_050, PackedInt64Array())
 	assert_eq(_out(_first), ["rats", 1_050])
 
@@ -309,14 +309,14 @@ func test_a_long_absence_draws_the_board_afresh_three_hours_before_now_then_play
 	var halls := PackedInt64Array([4_600])
 	var end := 1_000 + 600 + Auto.REPLAY_SECONDS
 	var away := _two_auto_parties()
-	_parties.set_auto(_first, false)
-	_parties.set_auto(_second, false)
+	_parties.set_order(_first, Parties.REST)
+	_parties.set_order(_second, Parties.REST)
 	assert_true(away.send(_dispatch, away.slots[0], PackedStringArray(["bram", "tobin"]), 3, 1_000, halls, PackedInt64Array([2_800]), PackedInt64Array([1_600])))
 	Auto.checkpoint(_dispatch, away, end, halls, PackedInt64Array([2_800]), PackedInt64Array([1_600]))
 	var once := _saved(away)
 	var watched := _two_auto_parties()
-	_parties.set_auto(_first, false)
-	_parties.set_auto(_second, false)
+	_parties.set_order(_first, Parties.REST)
+	_parties.set_order(_second, Parties.REST)
 	assert_true(watched.send(_dispatch, watched.slots[0], PackedStringArray(["bram", "tobin"]), 3, 1_000, halls, PackedInt64Array([2_800]), PackedInt64Array([1_600])))
 	_dispatch.checkpoint(1_600, PackedInt64Array([2_800]))
 	watched.redraw(_dispatch, 1_600, halls, PackedInt64Array([1_600]))

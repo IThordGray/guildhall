@@ -19,14 +19,19 @@ const NAME_MOST_CHARS: int = 24
 ## Where `move` sends someone instead of a party's id: the reserves, or a new party of their own.
 const RESERVES: String = ""
 const NEW_PARTY: String = "new"
-## How boldly a party with Auto on picks its quests (Auto.LOWEST_LOW_END).
+## A party's order, what it does by itself (see Auto): stays home, takes board quests, or explores
+## the labyrinth.
+const REST: String = "rest"
+const QUESTS: String = "quests"
+const EXPLORE: String = "explore"
+## How boldly a party on QUESTS picks its quests (Auto.LOWEST_LOW_END).
 const SAFE: String = "safe"
 const BOLD: String = "bold"
 
 ## The parties, in the order they were made. Each is {"id", "name": drawn or typed, "seed": what the
 ## name was last drawn from, "members": adventurer ids in the order they joined, and once set,
-## "auto": whether it goes questing by itself (see Auto), "mode": SAFE or BOLD, "elite_auto": whether
-## Auto may send it on an elite expedition}.
+## "order": REST, QUESTS or EXPLORE, "mode": SAFE or BOLD, "elite_auto": whether Auto may send it on
+## an elite expedition while on QUESTS}.
 var parties: Array[Dictionary] = []
 ## The number in the next new party's id, so no id is ever used twice.
 var next_id: int = 1
@@ -57,17 +62,16 @@ func groups() -> Array:
 	return found
 
 
-## Whether the party with `id` goes questing by itself (Auto); off until turned on, as in a save
-## from before Auto.
-func auto(id: String) -> bool:
-	return party(id).get("auto", false)
+## What the party with `id` does by itself (Auto): REST until set, as in a save from before Auto.
+func order(id: String) -> String:
+	return party(id).get("order", REST)
 
 
-func set_auto(id: String, on: bool) -> void:
-	party(id)["auto"] = on
+func set_order(id: String, picked: String) -> void:
+	party(id)["order"] = picked
 
 
-## How boldly the party with `id` picks its quests with Auto on: SAFE until set, as in a save from
+## How boldly the party with `id` picks its quests on QUESTS: SAFE until set, as in a save from
 ## before Auto.
 func mode(id: String) -> String:
 	return party(id).get("mode", SAFE)
@@ -209,7 +213,8 @@ func write(file: ConfigFile) -> void:
 
 
 ## The parties `file` holds, or, for a save from before parties, everyone in `roster_order` put into
-## parties of up to Dispatch.MAX_PARTY_SIZE in that order (`place`).
+## parties of up to Dispatch.MAX_PARTY_SIZE in that order (`place`). A party saved from before orders
+## with Auto on is on QUESTS, keeping its mode and Elite; with it off, on REST.
 static func read(file: ConfigFile, roster_order: Array) -> Parties:
 	var read_parties := Parties.new()
 	if not file.has_section("parties"):
@@ -217,5 +222,9 @@ static func read(file: ConfigFile, roster_order: Array) -> Parties:
 			read_parties.place(adventurer)
 		return read_parties
 	read_parties.parties.assign(file.get_value("parties", "parties"))
+	for each: Dictionary in read_parties.parties:
+		if each.has("auto"):
+			each["order"] = QUESTS if each["auto"] else REST
+			each.erase("auto")
 	read_parties.next_id = file.get_value("parties", "next_id")
 	return read_parties

@@ -318,7 +318,7 @@ func test_no_board_fill_draw_chance_or_auto_send_ever_picks_an_elite() -> void:
 			_dispatch.adventurers.stats[adventurer][stat] = 60
 	var parties := _dispatch.adventurers.parties
 	for party: Dictionary in parties.parties:
-		parties.set_auto(party["id"], true)
+		parties.set_order(party["id"], Parties.QUESTS)
 		parties.set_mode(party["id"], Parties.BOLD)
 	board = Board.new()
 	Auto.checkpoint(_dispatch, board, 4_600, PackedInt64Array(), PackedInt64Array(), PackedInt64Array(), PackedInt64Array(), "D")

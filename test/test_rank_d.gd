@@ -206,7 +206,7 @@ func test_gold_earned_counts_rewards_clear_bonuses_goal_claims_tavern_collection
 	assert_eq(gold.earned, before[1])
 	# Auto's averaged settle of a long absence, then the hours played out.
 	var parties := dispatch.adventurers.parties
-	parties.set_auto(parties.party_of("bram"), true)
+	parties.set_order(parties.party_of("bram"), Parties.QUESTS)
 	dispatch.adventurers.gear.stash_cap = 1_000
 	var board := Board.new()
 	board.reception_slots = 3

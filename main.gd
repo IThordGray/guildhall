@@ -169,10 +169,10 @@ func _ready() -> void:
 		_checkpoint(_now()))
 	# The checkpoint before brings the party up to now as it was set; the one after sends it at once
 	# when it is ready.
-	_board.auto_toggled.connect(func(party: String, on: bool) -> void:
+	_board.order_picked.connect(func(party: String, order: String) -> void:
 		var now := _now()
 		_checkpoint(now)
-		_dispatch.adventurers.parties.set_auto(party, on)
+		_dispatch.adventurers.parties.set_order(party, order)
 		_checkpoint(now))
 	_board.mode_toggled.connect(func(party: String) -> void:
 		var now := _now()
@@ -344,7 +344,7 @@ func _checkpoint(now: int) -> void:
 	# Without a finished Storeroom its rules don't apply. One can't be taken down, and its rules
 	# can't be changed before it is finished, so they apply from then on, away as when watching.
 	_dispatch.storeroom = _storeroom if _hall.rooms_done("storeroom", now) > 0 else null
-	Auto.checkpoint(_dispatch, _quest_board, now, _hall.added_at("board_slots"), _hall.tier_times("infirmary"), _hall.tier_times("map_room"), _hall.tier_times("quest_hall"), _hall.rank, _goals.is_unlocked(Goals.AUTO), _hall.ranked_at.get("C", -1))
+	Auto.checkpoint(_dispatch, _quest_board, now, _hall.added_at("board_slots"), _hall.tier_times("infirmary"), _hall.tier_times("map_room"), _hall.tier_times("quest_hall"), _hall.rank, _goals.is_unlocked(Goals.AUTO), _hall.ranked_at.get("C", -1), _goals.unlocked)
 	_goals.count_home(_dispatch)
 	_recruits.refill(_dispatch.adventurers, now, _hall.added_at("candidate_slots"), _walk_ins.waiting_name(), _hall.ranked_at.get("E", -1))
 	_walk_ins.refill(_dispatch.adventurers, _recruits, now, _hall.ranked_at.get("E", -1))
@@ -375,7 +375,8 @@ func _checkpoint(now: int) -> void:
 	if _market_screen.visible:
 		_market_screen.show_market(_market, _dispatch.adventurers.gear, _dispatch.labyrinth, _dispatch.outings.size(), now)
 	var story := _dispatch.open_story_quests(_goals.unlocked)
-	_board.show_board(_quest_board, _dispatch, now, _goals.is_unlocked(Goals.AUTO), story, _hall.ranked_at.has("C"))
+	var exploring_from := Auto.explore_from(_goals.unlocked, _hall.tier_times("map_room"))
+	_board.show_board(_quest_board, _dispatch, now, _goals.is_unlocked(Goals.AUTO), story, _hall.ranked_at.has("C"), exploring_from >= 0 and exploring_from <= now)
 	_picker.show_board(_quest_board, story, _dispatch.open_floors(_goals.unlocked), _dispatch.open_elites(_hall.ranked_at.get("C", -1), now))
 	_labyrinth_tab.disabled = not _goals.is_unlocked(Labyrinth.UNLOCK)
 	if _labyrinth.visible:

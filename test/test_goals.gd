@@ -103,7 +103,7 @@ func test_hand_sends_that_come_home_count_and_auto_sends_do_not_and_ten_make_han
 	assert_true(parties.move("maren", parties.party_of("ilse"), _dispatch))
 	_dispatch.adventurers.gear.stash_cap = 1_000
 	# Ilse and Maren go by themselves on the town well whenever it is on the board.
-	parties.set_auto(parties.party_of("ilse"), true)
+	parties.set_order(parties.party_of("ilse"), Parties.QUESTS)
 	var board := Board.new()
 	board.reception_slots = 1
 	board.slots = PackedStringArray(["well"])

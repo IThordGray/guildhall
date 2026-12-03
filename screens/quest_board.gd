@@ -5,13 +5,16 @@ extends Control
 signal send_pressed(quest: String)
 ## The player saw the death at `index` in Dispatch.fallen.
 signal fallen_seen(index: int)
-## The player turned Auto on or off for the party with `party`, its id (Parties).
-signal auto_toggled(party: String, on: bool)
-## The player asked to switch the Auto mode of the party with `party` between Safe and Bold.
+## The player gave the party with `party`, its id (Parties), the order `order` (Parties.order).
+signal order_picked(party: String, order: String)
+## The player asked to switch the Quests mode of the party with `party` between Safe and Bold.
 signal mode_toggled(party: String)
 ## The player turned Elite on or off for the party with `party`: whether Auto may send it on an
 ## elite expedition (Parties.elite_auto).
 signal elite_toggled(party: String, on: bool)
+
+## Each order's segment's words, in the order they show.
+const ORDER_NAMES: Dictionary[String, String] = {Parties.REST: "Rest", Parties.QUESTS: "Quests", Parties.EXPLORE: "Explore"}
 
 ## The length of each dash in an unknown challenge's chip border.
 const DASH_LENGTH: float = 12.0
@@ -22,14 +25,14 @@ const FACE_SCALE: int = 3
 const FIGURE_SCALE: int = 7
 ## How tall a party row's progress bar is: the design's 4 dp.
 const PARTY_BAR_PX: int = 11
-## The Auto switch's size, and how far its knob sits inside its track.
-const SWITCH_SIZE_PX: Vector2 = Vector2(100, 56)
-## The smaller Elite switch's size.
+## The Elite switch's size, and how far its knob sits inside its track.
 const ELITE_SWITCH_SIZE_PX: Vector2 = Vector2(76, 42)
 const KNOB_INSET_PX: float = 7.0
-## In portrait, how wide the column of the Auto switch and what is under it is, so the faces line up
-## from row to row whether it reads Auto or the mode.
-const AUTO_COLUMN_PX: float = 150.0
+## How tall an order segment is.
+const ORDER_HEIGHT_PX: float = 72.0
+## In portrait, how wide the column of the order control and what is under it is at least, so the
+## faces line up from row to row whether the mode shows or not.
+const ORDER_COLUMN_PX: float = 150.0
 ## The space between a row's faces or icon, its words and what is on its right.
 const ROW_GAP_PX: int = 28
 ## How strongly the Story tag's border shows its gold.
@@ -63,11 +66,14 @@ var _board: Board
 var _now: int = 0
 ## The open story quests last shown.
 var _story: PackedStringArray = PackedStringArray()
-## Whether the guild has unlocked Auto (Goals.AUTO), as last shown: until it has, no party row shows
-## its Auto switch or mode, and a party saved with Auto on shows as home.
+## Whether the guild has unlocked Auto (Goals.AUTO), as last shown: until it has, no party row offers
+## Quests or shows its mode, and a party saved on Quests shows as home.
 var _auto_unlocked: bool = true
-## Whether the guild has reached rank C, as last shown: until it has, with Auto unlocked, no party
-## row shows its Elite switch.
+## Whether parties may explore (Auto.explore_from), as last shown: until they may, no party row
+## offers Explore, and a party on Explore shows as home.
+var _explore_unlocked: bool = false
+## Whether the guild has reached rank C, as last shown: until it has, no party row on Quests shows
+## its Elite switch.
 var _rank_c: bool = false
 ## The parties the Parties rows were built for (Parties.groups), so they are rebuilt only when a
 ## party is made, goes or changes members; and each row's parts that change, by the party's id.
@@ -91,7 +97,7 @@ var _landscape: bool = false
 @onready var _parties_count: Label = $Scroll/Box/Header/Parties/Count
 
 
-## A party row's parts that change: its name and rank, where it is in its cycle, and its Auto; and
+## A party row's parts that change: its name and rank, where it is in its cycle, and its order; and
 ## the parts that move with the orientation, and the places they move between.
 class PartyRow extends RefCounted:
 	var faces: Control
@@ -104,9 +110,9 @@ class PartyRow extends RefCounted:
 	var status: Label
 	var bar: ProgressBar
 	var time: Label
-	var auto: Button
-	## Under the switch: "Auto" while it is off; the Safe/Bold toggle while it is on.
-	var off: Label
+	## The order control's segments, by order (Parties.order).
+	var orders: Dictionary[String, Button] = {}
+	## Under it while on Quests: the Safe/Bold toggle.
 	var mode: Button
 	## After them, the Elite switch and its label.
 	var elite: Button
@@ -181,7 +187,7 @@ func _ready() -> void:
 		_list.add_child(_rows[quest])
 
 
-## Landscape shows how many parties are out beside the title, puts each party row's faces and Auto
+## Landscape shows how many parties are out beside the title, puts each party row's faces and order
 ## on a line under its name, and gives each board row's time left without "leaves".
 func set_landscape(landscape: bool) -> void:
 	_parties.visible = landscape
@@ -189,20 +195,23 @@ func set_landscape(landscape: bool) -> void:
 	for id: String in _party_rows:
 		_place_parts(_party_rows[id])
 	if _board != null:
-		show_board(_board, _dispatch, _now, _auto_unlocked, _story, _rank_c)
+		show_board(_board, _dispatch, _now, _auto_unlocked, _story, _rank_c, _explore_unlocked)
 
 
 ## Shows what needs the player in `dispatch` (deaths not yet seen) and every party with where it is
-## at `now` and its Auto, then the open story quests in `story` (Dispatch.open_story_quests) in a
+## at `now` and its order, then the open story quests in `story` (Dispatch.open_story_quests) in a
 ## Story band, hidden with none, then the quests in `board`'s slots in order, each with the time until it leaves the board, and beside the board's
 ## label, while a slot is empty, the soonest refill. An unknown challenge shows the time to its reveal
-## while the Map room is revealing it. Each party's Auto shows only once the guild has
-## `auto_unlocked` it, and its Elite only once the guild has also reached `rank_c`.
-func show_board(board: Board, dispatch: Dispatch, now: int, auto_unlocked: bool = true, story: PackedStringArray = PackedStringArray(), rank_c: bool = false) -> void:
+## while the Map room is revealing it. Each party's order control offers Rest and the orders
+## unlocked, Quests once the guild has `auto_unlocked` it and Explore while `explore_unlocked`, and
+## shows only with one of them; under Quests, its mode, and its Elite once the guild has reached
+## `rank_c`.
+func show_board(board: Board, dispatch: Dispatch, now: int, auto_unlocked: bool = true, story: PackedStringArray = PackedStringArray(), rank_c: bool = false, explore_unlocked: bool = false) -> void:
 	_dispatch = dispatch
 	_board = board
 	_now = now
 	_auto_unlocked = auto_unlocked
+	_explore_unlocked = explore_unlocked
 	_rank_c = rank_c
 	_story = story
 	_parties_count.text = str(dispatch.outings.size())
@@ -515,7 +524,7 @@ func _show_parties(dispatch: Dispatch, now: int) -> void:
 
 
 # The row of party `id` of `members` in `roster`: its rank pill, name and faces over where it is in
-# its cycle, and at the right its Auto switch over its mode, then its Elite switch.
+# its cycle, and at the right its order control over its mode, then its Elite switch.
 func _party_row(id: String, members: PackedStringArray, roster: Dictionary) -> PanelContainer:
 	var parts := PartyRow.new()
 	parts.rank = chip("", &"Pill")
@@ -556,17 +565,27 @@ func _party_row(id: String, members: PackedStringArray, roster: Dictionary) -> P
 	words.add_child(top)
 	words.add_child(parts.middle)
 	words.add_child(status)
-	parts.auto = Button.new()
-	parts.auto.theme_type_variation = &"Switch"
-	parts.auto.toggle_mode = true
-	parts.auto.custom_minimum_size = SWITCH_SIZE_PX
-	parts.auto.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	parts.auto.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	parts.auto.draw.connect(_draw_knob.bind(parts.auto))
-	parts.auto.toggled.connect(func(on: bool) -> void: auto_toggled.emit(id, on))
-	parts.off = _label("Auto", &"Caption")
-	parts.off.autowrap_mode = TextServer.AUTOWRAP_OFF
-	parts.off.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# The order control: a segment per order in a bar, like the Hall | Town switch.
+	var group := ButtonGroup.new()
+	var segments := HBoxContainer.new()
+	segments.add_theme_constant_override("separation", 0)
+	for order: String in ORDER_NAMES:
+		var segment := Button.new()
+		segment.text = ORDER_NAMES[order]
+		segment.theme_type_variation = &"Floor"
+		segment.toggle_mode = true
+		segment.button_group = group
+		segment.custom_minimum_size = Vector2(0, ORDER_HEIGHT_PX)
+		segment.toggled.connect(func(on: bool) -> void:
+			if on:
+				order_picked.emit(id, order))
+		segments.add_child(segment)
+		parts.orders[order] = segment
+	var bar := PanelContainer.new()
+	bar.theme_type_variation = &"FloorBar"
+	bar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bar.add_child(segments)
 	parts.mode = Button.new()
 	parts.mode.theme_type_variation = &"SmallLink"
 	parts.mode.pressed.connect(mode_toggled.emit.bind(id))
@@ -584,8 +603,7 @@ func _party_row(id: String, members: PackedStringArray, roster: Dictionary) -> P
 	parts.right = BoxContainer.new()
 	parts.right.alignment = BoxContainer.ALIGNMENT_CENTER
 	parts.right.add_theme_constant_override("separation", 16)
-	parts.right.add_child(parts.auto)
-	parts.right.add_child(parts.off)
+	parts.right.add_child(bar)
 	parts.right.add_child(parts.mode)
 	parts.right.add_child(parts.elite)
 	parts.right.add_child(parts.elite_label)
@@ -600,8 +618,8 @@ func _party_row(id: String, members: PackedStringArray, roster: Dictionary) -> P
 	return row
 
 
-# In portrait, the faces follow the name and the Auto switch is a column at the right of the row, as
-# in the design; in landscape both go on the line between the name and where the party is.
+# In portrait, the faces follow the name and the order control is a column at the right of the row,
+# as in the design; in landscape both go on the line between the name and where the party is.
 func _place_parts(parts: PartyRow) -> void:
 	var faces_in := parts.middle if _landscape else parts.top
 	var right_in := parts.middle if _landscape else parts.line
@@ -612,7 +630,7 @@ func _place_parts(parts: PartyRow) -> void:
 	faces_in.move_child(parts.faces, 0 if _landscape else -1)
 	right_in.add_child(parts.right)
 	parts.right.vertical = not _landscape
-	parts.right.custom_minimum_size.x = 0.0 if _landscape else AUTO_COLUMN_PX
+	parts.right.custom_minimum_size.x = 0.0 if _landscape else ORDER_COLUMN_PX
 	parts.middle.visible = _landscape
 
 
@@ -623,22 +641,27 @@ static func _draw_knob(switch: Button) -> void:
 	switch.draw_circle(Vector2(x, switch.size.y / 2.0), radius, switch.get_theme_color(&"knob_color"))
 
 
-# Shows party `id` in `parts` as it is at `now`: its name and rank, its Auto, and where it is: its
-# quest with a bar and the time left while out; else home with Auto off; and with Auto on, stopped on someone training, healing with a bar and the time
-# until it is ready, or waiting for a quest that suits it.
+# Shows party `id` in `parts` as it is at `now`: its name and rank, its order, and where it is: its
+# quest with a bar and the time left while out; else home on Rest or an order not unlocked; and on
+# Quests or Explore, stopped on someone training, healing with a bar and the time until it is
+# ready, or waiting for a quest or floor that suits it.
 func _show_party(parts: PartyRow, id: String, dispatch: Dispatch, now: int) -> void:
 	var parties := dispatch.adventurers.parties
 	var members: PackedStringArray = parties.party(id)["members"]
-	var on := parties.auto(id) and _auto_unlocked
-	parts.right.visible = _auto_unlocked
+	var order := parties.order(id)
+	var questing := order == Parties.QUESTS and _auto_unlocked
+	var on := questing or (order == Parties.EXPLORE and _explore_unlocked)
+	parts.right.visible = _auto_unlocked or _explore_unlocked
+	parts.orders[Parties.QUESTS].visible = _auto_unlocked
+	parts.orders[Parties.EXPLORE].visible = _explore_unlocked
+	for each: String in parts.orders:
+		parts.orders[each].set_pressed_no_signal(each == order)
 	parts.name.text = parties.party(id)["name"]
 	parts.rank.text = parties.rank(id, dispatch.adventurers.roster)
-	parts.auto.set_pressed_no_signal(on)
-	parts.off.visible = not on
-	parts.mode.visible = on
+	parts.mode.visible = questing
 	parts.mode.text = "Auto · Bold" if parties.mode(id) == Parties.BOLD else "Auto · Safe"
-	parts.elite.visible = _rank_c
-	parts.elite_label.visible = _rank_c
+	parts.elite.visible = questing and _rank_c
+	parts.elite_label.visible = parts.elite.visible
 	parts.elite.set_pressed_no_signal(parties.elite_auto(id))
 	var outing := {}
 	for each: Dictionary in dispatch.outings:
@@ -665,7 +688,7 @@ func _show_party(parts: PartyRow, id: String, dispatch: Dispatch, now: int) -> v
 				from = maxi(from, int(dispatch.wounds.get(adventurer, {}).get("at", 0)))
 			to = maxi(now, dispatch.checked_at) + ready_in
 		else:
-			parts.status.text = "Waiting for a quest"
+			parts.status.text = "Waiting for a quest" if questing else "Waiting for a floor"
 	parts.status.theme_type_variation = look
 	parts.bar.visible = to > 0
 	parts.time.visible = parts.bar.visible

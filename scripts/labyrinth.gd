@@ -51,13 +51,19 @@ func explored_percent(floor_id: String) -> int:
 
 
 ## Adds what a party home from floor `floor_id` brings, by whether it was a `success`: explored
-## percent and material. The first time the floor reaches 100% its clear bonus goes into `gold`; as
-## explored never goes back, that is once ever.
+## percent and material (`explore`).
 func bring_home(floor_id: String, success: bool, gold: Gold) -> void:
+	explore(floor_id, SUCCESS_EXPLORED if success else FAILURE_EXPLORED, SUCCESS_MATERIAL if success else FAILURE_MATERIAL, gold)
+
+
+## Adds `percent` to how much of floor `floor_id` is explored, up to 100, and `material` of its
+## material, whether from one party home or many runs averaged (Auto). The first time the floor
+## reaches 100% its clear bonus goes into `gold`; as explored never goes back, that is once ever.
+func explore(floor_id: String, percent: int, material: int, gold: Gold) -> void:
 	var before := explored_percent(floor_id)
-	explored[floor_id] = mini(100, before + (SUCCESS_EXPLORED if success else FAILURE_EXPLORED))
-	var material: String = FLOORS[floor_id]["material"]
-	materials[material] = int(materials.get(material, 0)) + (SUCCESS_MATERIAL if success else FAILURE_MATERIAL)
+	explored[floor_id] = mini(100, before + percent)
+	var material_name: String = FLOORS[floor_id]["material"]
+	materials[material_name] = int(materials.get(material_name, 0)) + material
 	if before < 100 and explored[floor_id] == 100:
 		gold.earn(int(FLOORS[floor_id]["clear_bonus"]))
 

@@ -326,7 +326,7 @@ func _outfitting_auto_parties() -> Array:
 	assert_true(parties.move("ilse", Parties.NEW_PARTY, dispatch))
 	assert_true(parties.move("maren", parties.party_of("ilse"), dispatch))
 	for party: Dictionary in parties.parties:
-		parties.set_auto(party["id"], true)
+		parties.set_order(party["id"], Parties.QUESTS)
 	parties.set_mode(parties.party_of("ilse"), Parties.BOLD)
 	var gear := dispatch.adventurers.gear
 	gear.stash_cap = 40
@@ -366,7 +366,7 @@ func test_outfit_on_return_outfits_each_auto_party_at_the_end_of_the_averaged_pa
 		var parties := dispatch.adventurers.parties
 		assert_true(parties.move("ilse", Parties.NEW_PARTY, dispatch))
 		assert_true(parties.move("maren", parties.party_of("ilse"), dispatch))
-		parties.set_auto(parties.party_of("bram"), true)
+		parties.set_order(parties.party_of("bram"), Parties.QUESTS)
 		parties.set_mode(parties.party_of("bram"), Parties.BOLD)
 		# A staff Tobin wants (Mystic 6 against his bow's 2) and a circlet Ilse would (Envoy 6 against her
 		# hat's 2).

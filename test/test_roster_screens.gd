@@ -511,9 +511,9 @@ func test_each_party_shows_a_row_with_where_it_is_in_its_cycle_which_a_tick_upda
 	assert_eq(rows.get_child_count(), 2)
 	var row := rows.get_child(0)
 	var other := rows.get_child(1)
-	# Its rank and name, the quest it is on, and the time left; under the switch, Auto.
-	assert_eq(_words_shown(row), ["F", "The Iron Wolves", "Wolves at the mill", "0:07", "Auto"] as Array[String])
-	assert_eq(_words_shown(other), ["F", "The Grey Owls", "Home", "Auto"] as Array[String])
+	# Its rank and name, the quest it is on, and the time left.
+	assert_eq(_words_shown(row), ["F", "The Iron Wolves", "Wolves at the mill", "0:07"] as Array[String])
+	assert_eq(_words_shown(other), ["F", "The Grey Owls", "Home"] as Array[String])
 	var bar := row.find_children("*", "ProgressBar", true, false)[0] as ProgressBar
 	assert_eq(bar.value, 3.0)
 	# A tick: the same rows, the time and bar a second on, and the party's new name.
@@ -521,13 +521,13 @@ func test_each_party_shows_a_row_with_where_it_is_in_its_cycle_which_a_tick_upda
 	board.show_board(Board.new(), _dispatch, 1_004)
 	assert_same(rows.get_child(0), row)
 	assert_same(rows.get_child(1), other)
-	assert_eq(_words_shown(row), ["F", "The Last Oaths", "Wolves at the mill", "0:06", "Auto"] as Array[String])
+	assert_eq(_words_shown(row), ["F", "The Last Oaths", "Wolves at the mill", "0:06"] as Array[String])
 	assert_eq(bar.value, 4.0)
-	# With Auto on and nothing to wait on, it waits for a quest; under the switch, its mode.
-	parties.set_auto(home, true)
+	# On Quests with nothing to wait on, it waits for a quest; under the order control, its mode.
+	parties.set_order(home, Parties.QUESTS)
 	board.show_board(Board.new(), _dispatch, 1_004)
 	assert_eq(_words_shown(other), ["F", "The Grey Owls", "Waiting for a quest"] as Array[String])
-	assert_eq(_shown_buttons(other), ["Auto · Safe"] as Array[String])
+	assert_eq(_shown_buttons(other), ["Rest", "Quests", "Auto · Safe"] as Array[String])
 	# Tobin came home 9 short of full at 1_004: healing, out again in 6 seconds, a bar filling.
 	_dispatch.wounds["tobin"] = {"health": _dispatch.adventurers.max_health("tobin") - 9, "at": 1_004}
 	board.show_board(Board.new(), _dispatch, 1_007)
@@ -536,15 +536,15 @@ func test_each_party_shows_a_row_with_where_it_is_in_its_cycle_which_a_tick_upda
 	assert_eq([healing.value, healing.max_value], [3.0, 6.0])
 	board.show_board(Board.new(), _dispatch, 1_010)
 	assert_eq(_words_shown(other), ["F", "The Grey Owls", "Waiting for a quest"] as Array[String])
-	# Someone training stops it, in coral; with Auto off, it is home.
+	# Someone training stops it, in coral; on Rest, it is home.
 	_dispatch.training["maren"] = 1_010
 	board.show_board(Board.new(), _dispatch, 1_010)
 	var stopped := other.find_children("*", "Label", true, false).filter(func(label: Label) -> bool: return label.text.begins_with("Stopped"))
 	assert_eq((stopped[0] as Label).text, "Stopped · training")
 	assert_eq((stopped[0] as Label).theme_type_variation, &"AlertSmall")
-	parties.set_auto(home, false)
+	parties.set_order(home, Parties.REST)
 	board.show_board(Board.new(), _dispatch, 1_010)
-	assert_eq(_words_shown(other), ["F", "The Grey Owls", "Home", "Auto"] as Array[String])
+	assert_eq(_words_shown(other), ["F", "The Grey Owls", "Home"] as Array[String])
 	assert_same(rows.get_child(1), other)
 	# A reserve gets no row; a party changing members rebuilds the rows.
 	_dispatch.training.clear()

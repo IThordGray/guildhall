@@ -290,56 +290,89 @@ func test_opening_the_party_tray_closes_a_gear_tray_and_a_gear_slot_closes_the_p
 	assert_eq(_tray_title(sheet), "")
 
 
-func test_a_tap_on_a_partys_auto_switch_turns_it_on_or_off_at_once_and_its_mode_shows_only_while_on() -> void:
+# The segment reading `text` in the order control of party row `row`.
+func _segment(row: Node, text: String) -> Button:
+	return row.find_children("*", "Button", true, false).filter(func(button: Button) -> bool: return button.text == text)[0]
+
+
+func test_a_tap_on_a_segment_of_a_partys_order_control_gives_it_that_order_at_once_and_its_mode_shows_only_on_quests() -> void:
 	var parties := _dispatch.adventurers.parties
 	assert_true(parties.move("ilse", Parties.NEW_PARTY, _dispatch))
 	var second := parties.party_of("ilse")
 	var board := _screen("res://screens/quest_board.tscn") as QuestBoard
-	board.show_board(Board.new(), _dispatch, 1_000)
+	board.show_board(Board.new(), _dispatch, 1_000, true, PackedStringArray(), false, true)
 	var asked: Array = []
-	board.auto_toggled.connect(func(party: String, on: bool) -> void:
-		asked.append([party, on])
-		parties.set_auto(party, on)
-		board.show_board(Board.new(), _dispatch, 1_000))
+	board.order_picked.connect(func(party: String, order: String) -> void:
+		asked.append([party, order])
+		parties.set_order(party, order)
+		board.show_board(Board.new(), _dispatch, 1_000, true, PackedStringArray(), false, true))
 	board.mode_toggled.connect(func(party: String) -> void: asked.append([party]))
 	await wait_process_frames(1)
 	var row := board.get_node("Scroll/Box/PartyList").get_child(1)
-	var switch := row.find_children("*", "Button", true, false).filter(func(button: Button) -> bool: return button.toggle_mode)[0] as Button
-	var mode := row.find_children("*", "Button", true, false).filter(func(button: Button) -> bool: return not button.toggle_mode)[0] as Button
+	var rest := _segment(row, "Rest")
+	var quests := _segment(row, "Quests")
+	var explore := _segment(row, "Explore")
+	var mode := _segment(row, "Auto · Safe")
+	assert_true(rest.button_pressed)
 	assert_false(mode.is_visible_in_tree())
-	_tap(_middle_of(switch))
-	assert_eq(asked, [[second, true]])
-	assert_true(switch.button_pressed)
+	_tap(_middle_of(quests))
+	assert_eq(asked, [[second, Parties.QUESTS]])
+	assert_true(quests.button_pressed)
+	assert_false(rest.button_pressed)
 	assert_true(mode.is_visible_in_tree())
 	await wait_process_frames(1)
 	_tap(_middle_of(mode))
-	assert_eq(asked, [[second, true], [second]])
-	_tap(_middle_of(switch))
-	assert_eq(asked, [[second, true], [second], [second, false]])
-	assert_false(switch.button_pressed)
+	assert_eq(asked, [[second, Parties.QUESTS], [second]])
+	_tap(_middle_of(explore))
+	assert_eq(asked, [[second, Parties.QUESTS], [second], [second, Parties.EXPLORE]])
+	assert_true(explore.button_pressed)
+	assert_false(quests.button_pressed)
 	assert_false(mode.is_visible_in_tree())
-	# The first party's switch was never touched.
-	assert_false(parties.auto(parties.party_of("bram")))
+	assert_has(_shown_texts(row), "Waiting for a floor")
+	await wait_process_frames(1)
+	_tap(_middle_of(rest))
+	assert_eq(asked, [[second, Parties.QUESTS], [second], [second, Parties.EXPLORE], [second, Parties.REST]])
+	assert_true(rest.button_pressed)
+	assert_has(_shown_texts(row), "Home")
+	# The first party's order was never touched.
+	assert_eq(parties.order(parties.party_of("bram")), Parties.REST)
+	assert_true(_segment(board.get_node("Scroll/Box/PartyList").get_child(0), "Rest").button_pressed)
 
 
-func test_while_auto_is_locked_a_partys_auto_switch_and_mode_are_hidden_and_it_shows_home_even_saved_with_auto_on() -> void:
+func test_the_order_control_offers_only_the_orders_unlocked_hides_with_neither_and_a_party_on_an_order_locked_shows_home() -> void:
 	var parties := _dispatch.adventurers.parties
-	parties.set_auto(parties.party_of("bram"), true)
+	parties.set_order(parties.party_of("bram"), Parties.QUESTS)
 	var board := _screen("res://screens/quest_board.tscn") as QuestBoard
-	board.show_board(Board.new(), _dispatch, 1_000, false)
+	board.show_board(Board.new(), _dispatch, 1_000, false, PackedStringArray(), false, false)
 	var row := board.get_node("Scroll/Box/PartyList").get_child(0) as Control
-	var switch := row.find_children("*", "Button", true, false).filter(func(button: Button) -> bool: return button.toggle_mode)[0] as Button
-	var mode := row.find_children("*", "Button", true, false).filter(func(button: Button) -> bool: return not button.toggle_mode)[0] as Button
+	var rest := _segment(row, "Rest")
+	var quests := _segment(row, "Quests")
+	var explore := _segment(row, "Explore")
+	var mode := _segment(row, "Auto · Safe")
+	# Neither unlocked: no control, and home, even saved on Quests.
 	assert_true(row.is_visible_in_tree())
-	assert_has(_texts(row), "Home")
-	assert_false(switch.is_visible_in_tree())
+	assert_has(_shown_texts(row), "Home")
+	for hidden: Button in [rest, quests, explore, mode]:
+		assert_false(hidden.is_visible_in_tree(), hidden.text)
+	# Explore alone: Rest and Explore, still home on Quests.
+	board.show_board(Board.new(), _dispatch, 1_000, false, PackedStringArray(), false, true)
+	assert_true(rest.is_visible_in_tree())
+	assert_true(explore.is_visible_in_tree())
+	assert_false(quests.is_visible_in_tree())
 	assert_false(mode.is_visible_in_tree())
-	# Unlocked: its switch shows on, with its mode.
-	board.show_board(Board.new(), _dispatch, 1_000, true)
-	assert_true(switch.is_visible_in_tree())
-	assert_true(switch.button_pressed)
+	assert_has(_shown_texts(row), "Home")
+	# Quests alone: Rest and Quests, on Quests, with its mode.
+	board.show_board(Board.new(), _dispatch, 1_000, true, PackedStringArray(), false, false)
+	assert_true(rest.is_visible_in_tree())
+	assert_true(quests.is_visible_in_tree())
+	assert_false(explore.is_visible_in_tree())
+	assert_true(quests.button_pressed)
 	assert_true(mode.is_visible_in_tree())
-	assert_eq(mode.text, "Auto · Safe")
+	assert_has(_shown_texts(row), "Waiting for a quest")
+	# Both: all three.
+	board.show_board(Board.new(), _dispatch, 1_000, true, PackedStringArray(), false, true)
+	for shown: Button in [rest, quests, explore]:
+		assert_true(shown.is_visible_in_tree(), shown.text)
 
 
 # The text of every label in `node` shown on screen, in tree order.

@@ -211,7 +211,7 @@ func test_a_long_absence_counts_each_members_expected_successes_by_rank_rounded_
 	var parties := dispatch.adventurers.parties
 	assert_true(parties.move("ilse", Parties.NEW_PARTY, dispatch))
 	assert_true(parties.move("maren", parties.party_of("ilse"), dispatch))
-	parties.set_auto(parties.party_of("ilse"), true)
+	parties.set_order(parties.party_of("ilse"), Parties.QUESTS)
 	# Level 40, whose next level needs over a million XP, so no level-up changes what they take.
 	for member: String in EVERYONE:
 		dispatch.adventurers.levels[member] = 40

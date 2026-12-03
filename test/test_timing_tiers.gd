@@ -324,7 +324,7 @@ func _ten_days_averaged(infirmary_tiers: PackedInt64Array, quest_hall_tiers: Pac
 	assert_true(parties.move("ilse", Parties.NEW_PARTY, dispatch))
 	assert_true(parties.move("maren", parties.party_of("ilse"), dispatch))
 	var first := parties.party_of("bram")
-	parties.set_auto(first, true)
+	parties.set_order(first, Parties.QUESTS)
 	parties.set_mode(first, Parties.BOLD)
 	dispatch.adventurers.gear.stash_cap = 100_000
 	var board := Board.new()

@@ -181,7 +181,7 @@ func test_autos_averaged_settle_takes_rank_c_quests_and_counts_their_reputation_
 			dispatch.adventurers.stats[adventurer][stat] = 60
 	dispatch.adventurers.gear.stash_cap = 1_000
 	var parties := dispatch.adventurers.parties
-	parties.set_auto(parties.party_of("bram"), true)
+	parties.set_order(parties.party_of("bram"), Parties.QUESTS)
 	parties.set_mode(parties.party_of("bram"), Parties.BOLD)
 	var board := Board.new()
 	board.reception_slots = 3

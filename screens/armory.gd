@@ -23,7 +23,7 @@ var _shown: Array = []
 func _ready() -> void:
 	($Box/Buttons/Back as Button).pressed.connect(back_pressed.emit)
 	_outfit.pressed.connect(outfit_pressed.emit)
-	_on_return.draw.connect(_draw_knob)
+	_on_return.draw.connect(QuestBoard._draw_knob.bind(_on_return))
 	_on_return.toggled.connect(on_return_toggled.emit)
 
 
@@ -82,11 +82,3 @@ static func _item_line(item: String) -> HBoxContainer:
 	line.add_child(Adventurer.item_icon(item, 3))
 	line.add_child(words)
 	return line
-
-
-# The switch's knob, at its right while on, drawn over the track its style draws, as the party rows'
-# Auto switch has it.
-func _draw_knob() -> void:
-	var radius := _on_return.size.y / 2.0 - QuestBoard.KNOB_INSET_PX
-	var x := _on_return.size.x - _on_return.size.y / 2.0 if _on_return.button_pressed else _on_return.size.y / 2.0
-	_on_return.draw_circle(Vector2(x, _on_return.size.y / 2.0), radius, _on_return.get_theme_color(&"knob_color"))

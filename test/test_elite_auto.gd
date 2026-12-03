@@ -64,7 +64,7 @@ func _board(quests: Array[String], at: int) -> Board:
 
 # Turns Auto on for the party with `id` in `mode`, and its Elite as `elite` says.
 func _auto(id: String, mode: String, elite: bool) -> void:
-	_parties.set_auto(id, true)
+	_parties.set_order(id, Parties.QUESTS)
 	_parties.set_mode(id, mode)
 	_parties.set_elite_auto(id, elite)
 
@@ -119,7 +119,7 @@ func test_elite_is_off_for_every_party_by_default_and_after_loading_an_older_sav
 	old.set_value("parties", "parties", [{"id": "party_1", "name": "The Iron Wolves", "seed": 1, "members": PackedStringArray(["bram"]), "auto": true, "mode": Parties.BOLD}])
 	old.set_value("parties", "next_id", 2)
 	var from_old := Parties.read(old, [])
-	assert_true(from_old.auto("party_1"))
+	assert_eq(from_old.order("party_1"), Parties.QUESTS)
 	assert_false(from_old.elite_auto("party_1"))
 
 
@@ -135,12 +135,12 @@ func _tap(at: Vector2) -> void:
 		Input.flush_buffered_events()
 
 
-# A party row's switches, Auto then Elite.
-func _switches(row: Node) -> Array:
-	return row.find_children("*", "Button", true, false).filter(func(button: Button) -> bool: return button.toggle_mode)
+# A party row's segment reading `text` in its order control.
+func _segment(row: Node, text: String) -> Button:
+	return row.find_children("*", "Button", true, false).filter(func(button: Button) -> bool: return button.text == text)[0]
 
 
-func test_the_elite_switch_shows_on_a_party_row_only_at_rank_c_with_auto_unlocked_and_a_tap_turns_it_on_or_off() -> void:
+func test_the_elite_switch_shows_on_a_party_row_only_at_rank_c_on_quests_and_a_tap_turns_it_on_or_off() -> void:
 	_layer = CanvasLayer.new()
 	_layer.layer = 128
 	add_child_autofree(_layer)
@@ -152,20 +152,25 @@ func test_the_elite_switch_shows_on_a_party_row_only_at_rank_c_with_auto_unlocke
 		asked.append([party, on])
 		_parties.set_elite_auto(party, on)
 		screen.show_board(Board.new(), _dispatch, 1_000, true, PackedStringArray(), true))
-	# Before rank C: the Auto switch shows, the Elite one doesn't.
+	_parties.set_order(_second, Parties.QUESTS)
+	# Before rank C, on Quests: the order control shows, the Elite switch doesn't.
 	screen.show_board(Board.new(), _dispatch, 1_000, true, PackedStringArray(), false)
 	var row := screen.get_node("Scroll/Box/PartyList").get_child(1)
-	var switches := _switches(row)
-	assert_eq(switches.size(), 2)
-	var auto := switches[0] as Button
-	var elite := switches[1] as Button
-	assert_true(auto.is_visible_in_tree())
+	var quests := _segment(row, "Quests")
+	var elite := row.find_children("*", "Button", true, false).filter(func(button: Button) -> bool: return button.theme_type_variation == &"Switch")[0] as Button
+	assert_true(quests.is_visible_in_tree())
 	assert_false(elite.is_visible_in_tree())
 	# At rank C with Auto locked: neither.
 	screen.show_board(Board.new(), _dispatch, 1_000, false, PackedStringArray(), true)
-	assert_false(auto.is_visible_in_tree())
+	assert_false(quests.is_visible_in_tree())
 	assert_false(elite.is_visible_in_tree())
-	# At rank C with Auto unlocked: it shows, off, whatever the party's Auto.
+	# At rank C with Auto unlocked, on Rest: the order control shows, the Elite switch doesn't.
+	_parties.set_order(_second, Parties.REST)
+	screen.show_board(Board.new(), _dispatch, 1_000, true, PackedStringArray(), true)
+	assert_true(quests.is_visible_in_tree())
+	assert_false(elite.is_visible_in_tree())
+	# On Quests: it shows, off.
+	_parties.set_order(_second, Parties.QUESTS)
 	screen.show_board(Board.new(), _dispatch, 1_000, true, PackedStringArray(), true)
 	assert_true(elite.is_visible_in_tree())
 	assert_has(_texts(row), "Elite")
@@ -179,9 +184,9 @@ func test_the_elite_switch_shows_on_a_party_row_only_at_rank_c_with_auto_unlocke
 	assert_eq(asked, [[_second, true], [_second, false]])
 	assert_false(elite.button_pressed)
 	assert_false(_parties.elite_auto(_second))
-	# Neither Auto nor the other party's Elite was touched.
-	assert_false(_parties.auto(_second))
-	assert_false(auto.button_pressed)
+	# Neither the order nor the other party's Elite was touched.
+	assert_eq(_parties.order(_second), Parties.QUESTS)
+	assert_true(quests.button_pressed)
 	assert_false(_parties.elite_auto(_first))
 
 

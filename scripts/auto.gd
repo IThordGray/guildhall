@@ -1,20 +1,23 @@
 class_name Auto
 extends RefCounted
 
-## Parties with Auto on (Parties.auto) keep questing by themselves. Such a party is ready the moment
-## every member is home, at full health, not injured and not training; then it takes the board quest
+## Parties on an order other than Parties.REST (Parties.order) go out by themselves. Such a party is
+## ready the moment every member is home, at full health, not injured and not training. On
+## Parties.QUESTS it then takes the board quest
 ## its rank allows that pays the most gold among those whose shown chance's low end
 ## (Dispatch.chance_range) is at least LOWEST_LOW_END for its mode, ties going to the higher low end,
 ## then the earlier slot. With none, it waits and tries again whenever the board changes or it is
 ## ready again. A party whose Elite is on too (Parties.elite_auto) also weighs, by the same rule, the
 ## elite expedition open at that moment (Dispatch.open_elites), which can kill; only the first such
-## party ready takes it. It all happens in `checkpoint`, from saved timestamps alone: the last
+## party ready takes it. On Parties.EXPLORE it takes an open floor instead (`pick_floor`), or waits
+## and tries again whenever it is ready again or a floor frees or opens. It all happens in
+## `checkpoint`, from saved timestamps alone: the last
 ## REPLAY_SECONDS of an absence give the same as watching, and anything before them is settled by
 ## averages that track what playing gives, level-ups included, and the board drawn afresh, so a long
 ## absence stays quick. The averages never take an elite: the windows that open and close before the
 ## last REPLAY_SECONDS pass unseen.
 
-## The lowest low end of a quest's shown chance, in whole percent, a party with Auto on takes, by its
+## The lowest low end of a quest's shown chance, in whole percent, a party on Parties.QUESTS takes, by its
 ## mode (Parties.mode).
 const LOWEST_LOW_END: Dictionary[String, int] = {Parties.SAFE: 70, Parties.BOLD: 40}
 ## How much of an absence, up to its end, is played out exactly; what comes before is settled by
@@ -33,18 +36,21 @@ const LEVEL_UP_SHARE: int = 4
 ## up to REPLAY_SECONDS before `now` (`_settle`), with or without Auto parties. The rest is played
 ## out in time order: each party's
 ## return (Dispatch.checkpoint), each refill, quest leaving and reveal (Board.refill), and at each of
-## those moments, each moment an Auto party becomes ready and each elite window opening, the sends
-## of the Auto parties ready then, in party order, a quest taken by one gone for the next, an elite
-## among them for a guild that reached rank C at `rank_c_at` (Hall.ranked_at; negative for not yet).
+## those moments, each moment an Auto party becomes ready, Explore opens and each elite window
+## opens, the sends of the Auto parties ready then, in party order, a quest or floor taken by one
+## gone for the next, an elite among them for a guild that reached rank C at `rank_c_at`
+## (Hall.ranked_at; negative for not yet).
 ## Each Auto send's outcome is fixed by a seed of the party, the quest and the time it leaves, never
 ## the global generator, so the same save always plays out the same way. Checkpointing once after an absence of up to REPLAY_SECONDS
 ## gives the same as checkpointing every second through it. Until the guild has unlocked Auto
-## (`unlocked` false, see Goals), no party goes by itself, exactly or averaged, whatever its Auto. The
-## other arguments are as for Board.send.
-static func checkpoint(dispatch: Dispatch, board: Board, now: int, quest_halls_done: PackedInt64Array, infirmary_tiers: PackedInt64Array = PackedInt64Array(), map_room_tiers: PackedInt64Array = PackedInt64Array(), quest_hall_tiers: PackedInt64Array = PackedInt64Array(), guild_rank: String = Hall.STARTING_RANK, unlocked: bool = true, rank_c_at: int = -1) -> void:
+## (`unlocked` false, see Goals), no party on Parties.QUESTS goes by itself, exactly or averaged; a
+## party on Parties.EXPLORE goes from `explore_from` on, the goals unlocked being `goals_unlocked`
+## (Goals.unlocked). The other arguments are as for Board.send.
+static func checkpoint(dispatch: Dispatch, board: Board, now: int, quest_halls_done: PackedInt64Array, infirmary_tiers: PackedInt64Array = PackedInt64Array(), map_room_tiers: PackedInt64Array = PackedInt64Array(), quest_hall_tiers: PackedInt64Array = PackedInt64Array(), guild_rank: String = Hall.STARTING_RANK, unlocked: bool = true, rank_c_at: int = -1, goals_unlocked: PackedStringArray = PackedStringArray()) -> void:
 	var at := maxi(now, dispatch.checked_at)
 	if at - REPLAY_SECONDS > dispatch.checked_at:
-		_settle(dispatch, board, at - REPLAY_SECONDS, quest_halls_done, infirmary_tiers, map_room_tiers, quest_hall_tiers, guild_rank, unlocked)
+		_settle(dispatch, board, at - REPLAY_SECONDS, quest_halls_done, infirmary_tiers, map_room_tiers, quest_hall_tiers, guild_rank, unlocked, LEVEL_UP_SECONDS, goals_unlocked)
+	var exploring_from := explore_from(goals_unlocked, map_room_tiers)
 	var time := dispatch.checked_at
 	while true:
 		dispatch.checkpoint(time, infirmary_tiers)
@@ -52,7 +58,12 @@ static func checkpoint(dispatch: Dispatch, board: Board, now: int, quest_halls_d
 		var parties := dispatch.adventurers.parties
 		for party: Dictionary in parties.parties:
 			var id: String = party["id"]
-			if not unlocked or not parties.auto(id) or seconds_to_ready(dispatch, id, time) != 0:
+			if not _goes(parties.order(id), unlocked, exploring_from, time) or seconds_to_ready(dispatch, id, time) != 0:
+				continue
+			if parties.order(id) == Parties.EXPLORE:
+				var floor_id := pick_floor(dispatch, id, goals_unlocked)
+				if not floor_id.is_empty():
+					dispatch.send(floor_id, party["members"], hash([id, floor_id, time]), time, infirmary_tiers)
 				continue
 			var elites: Dictionary[String, int] = {}
 			if parties.elite_auto(id):
@@ -66,12 +77,62 @@ static func checkpoint(dispatch: Dispatch, board: Board, now: int, quest_halls_d
 				board.send(dispatch, quest, party["members"], hash([id, quest, time]), time, quest_halls_done, infirmary_tiers, map_room_tiers, quest_hall_tiers, guild_rank)
 		if time >= at:
 			return
-		var next := _next_change(dispatch, board, time, rank_c_at)
+		var next := _next_change(dispatch, board, time, rank_c_at, exploring_from)
 		time = at if next == -1 or next > at else next
 
 
-## Seconds from `now` until the party with `id` is ready, as for an Auto party, whether its Auto is on
-## or not: 0 when ready; the longest of its members' healing and injuries while that is all it waits
+## The unix seconds from which a party on Parties.EXPLORE goes by itself: once the labyrinth is open
+## among `goals_unlocked` (Goals.unlocked, Labyrinth.UNLOCK), the moment the guild's first Map room
+## is finished (`map_room_tiers`, Hall.tier_times); -1 for never.
+static func explore_from(goals_unlocked: PackedStringArray, map_room_tiers: PackedInt64Array) -> int:
+	if Labyrinth.UNLOCK not in goals_unlocked or map_room_tiers.is_empty():
+		return -1
+	return map_room_tiers[0]
+
+
+# Whether a party on `order` goes by itself at `at`: on Parties.QUESTS while Auto is `unlocked`; on
+# Parties.EXPLORE from `exploring_from` (`explore_from`) on; never on Parties.REST.
+static func _goes(order: String, unlocked: bool, exploring_from: int, at: int) -> bool:
+	if order == Parties.QUESTS:
+		return unlocked
+	return order == Parties.EXPLORE and exploring_from >= 0 and exploring_from <= at
+
+
+## The floor the party with `id`, on Parties.EXPLORE, takes once ready, of the floors open to a guild
+## whose goals have unlocked `goals_unlocked` (Dispatch.open_floors), as `_floor_for` picks it with
+## the floors parties are out on taken; "" for none.
+static func pick_floor(dispatch: Dispatch, id: String, goals_unlocked: PackedStringArray) -> String:
+	return _floor_for(dispatch, id, dispatch.open_floors(goals_unlocked), _floors_out(dispatch))
+
+
+# The floors parties are out on.
+static func _floors_out(dispatch: Dispatch) -> PackedStringArray:
+	var out := PackedStringArray()
+	for outing: Dictionary in dispatch.outings:
+		if Dispatch.is_floor(outing["quest"]):
+			out.append(outing["quest"])
+	return out
+
+
+# Of the `open` floors, from the top (Dispatch.open_floors), the one the party with `id` explores:
+# of those its rank allows (Challenges.can_join) and not `taken`, the deepest below 100% explored,
+# else the deepest; "" for none.
+static func _floor_for(dispatch: Dispatch, id: String, open: PackedStringArray, taken: PackedStringArray) -> String:
+	var party_rank := dispatch.adventurers.parties.rank(id, dispatch.adventurers.roster)
+	var deepest_free := ""
+	for index: int in range(open.size() - 1, -1, -1):
+		var floor_id := open[index]
+		if floor_id in taken or not Challenges.can_join(party_rank, Dispatch.QUESTS[floor_id]["rank"]):
+			continue
+		if dispatch.labyrinth.explored_percent(floor_id) < 100:
+			return floor_id
+		if deepest_free.is_empty():
+			deepest_free = floor_id
+	return deepest_free
+
+
+## Seconds from `now` until the party with `id` is ready, as for an Auto party, whatever its order:
+## 0 when ready; the longest of its members' healing and injuries while that is all it waits
 ## on; -1 while anyone is out or training, which time alone doesn't end.
 static func seconds_to_ready(dispatch: Dispatch, id: String, now: int) -> int:
 	var left := 0
@@ -106,18 +167,22 @@ static func pick(dispatch: Dispatch, board: Board, id: String, now: int, elites:
 
 
 # The soonest unix seconds after `now` at which anything an Auto party's pick depends on may change by
-# time alone: a party's return, the board changing, an Auto party becoming ready, or, while one has
+# time alone: a party's return, the board changing, an Auto party becoming ready, Explore opening at
+# `exploring_from` (`explore_from`) while a party is on it, or, while one on Parties.QUESTS has
 # Elite on in a guild that reached rank C at `rank_c_at`, an elite window opening. -1 for none.
-static func _next_change(dispatch: Dispatch, board: Board, now: int, rank_c_at: int) -> int:
+static func _next_change(dispatch: Dispatch, board: Board, now: int, rank_c_at: int, exploring_from: int) -> int:
 	var times: Array[int] = [board.next_change(dispatch, now)]
 	for outing: Dictionary in dispatch.outings:
 		times.append(dispatch.back_at(outing))
 	var parties := dispatch.adventurers.parties
 	for party: Dictionary in parties.parties:
+		var order := parties.order(party["id"])
 		var left := seconds_to_ready(dispatch, party["id"], now)
-		if parties.auto(party["id"]) and left > 0:
+		if order != Parties.REST and left > 0:
 			times.append(now + left)
-		if rank_c_at >= 0 and parties.auto(party["id"]) and parties.elite_auto(party["id"]):
+		if order == Parties.EXPLORE:
+			times.append(exploring_from)
+		if rank_c_at >= 0 and order == Parties.QUESTS and parties.elite_auto(party["id"]):
 			times.append((Labyrinth.elite_period(now) + 1) * Labyrinth.ELITE_EVERY)
 	var soonest := -1
 	for time: int in times:
@@ -128,26 +193,33 @@ static func _next_change(dispatch: Dispatch, board: Board, now: int, rank_c_at: 
 
 # Brings `dispatch` and `board` up to `to` with no Auto send, so never an elite, whatever a party's
 # Elite (Parties.elite_auto): parties out come home as their quests
-# decide, at their own time; each Auto party's questing from its first ready moment on is planned
-# (`_plans`) and settled (`_average`), while Auto is `unlocked`, in chunks of at most `chunk_seconds`
-# (LEVEL_UP_SECONDS), each ending at the first level-up its XP brings (`_first_level_up`) and followed
+# decide, at their own time; each Auto party's questing (`_plans`) or exploring (`_explore_plans`)
+# from its first moment ready and going (`_goes`) on is planned and settled (`_average`), in chunks
+# of at most `chunk_seconds`
+# (LEVEL_UP_SECONDS), each ending at the first level-up its XP brings (`_first_level_up`) or the
+# first floor it explores to Labyrinth.NEXT_FLOOR_AT or 100% (`_first_floor_change`), and followed
 # by every level-up anyone's XP is enough for (Adventurers.level_up_all), with the slower refill up to
 # the moment the Quest hall reaches Board.FAST_REFILL_TIER and the faster from then on; each party so
 # settled then comes home at `to`, outfitted as a return is (Dispatch.outfit_home); and the board
 # is drawn afresh at `to` (Board.redraw). The other arguments are as for `checkpoint`.
-static func _settle(dispatch: Dispatch, board: Board, to: int, quest_halls_done: PackedInt64Array, infirmary_tiers: PackedInt64Array, map_room_tiers: PackedInt64Array, quest_hall_tiers: PackedInt64Array, guild_rank: String, unlocked: bool, chunk_seconds: int = LEVEL_UP_SECONDS) -> void:
+static func _settle(dispatch: Dispatch, board: Board, to: int, quest_halls_done: PackedInt64Array, infirmary_tiers: PackedInt64Array, map_room_tiers: PackedInt64Array, quest_hall_tiers: PackedInt64Array, guild_rank: String, unlocked: bool, chunk_seconds: int = LEVEL_UP_SECONDS, goals_unlocked: PackedStringArray = PackedStringArray()) -> void:
 	var parties := dispatch.adventurers.parties
+	var exploring_from := explore_from(goals_unlocked, map_room_tiers)
 	var ready_at: Dictionary[String, int] = {}
 	var time := dispatch.checked_at
 	while true:
 		dispatch.checkpoint(time, infirmary_tiers)
 		for party: Dictionary in parties.parties:
 			var id: String = party["id"]
-			if not unlocked or not parties.auto(id) or ready_at.has(id):
+			var order := parties.order(id)
+			if ready_at.has(id) or not _goes(order, unlocked, exploring_from, to):
 				continue
 			var left := seconds_to_ready(dispatch, id, time)
-			if left >= 0 and time + left <= to:
-				ready_at[id] = time + left
+			var ready := time + left
+			if order == Parties.EXPLORE:
+				ready = maxi(ready, exploring_from)
+			if left >= 0 and ready <= to:
+				ready_at[id] = ready
 		var next := -1
 		for outing: Dictionary in dispatch.outings:
 			var back := dispatch.back_at(outing)
@@ -168,16 +240,23 @@ static func _settle(dispatch: Dispatch, board: Board, to: int, quest_halls_done:
 		# A chunk ends where the faster refill starts.
 		if fast_from > since and fast_from < until:
 			until = fast_from
-		var ready: Dictionary[String, int] = {}
+		var questing: Dictionary[String, int] = {}
+		var exploring: Dictionary[String, int] = {}
 		for id: String in ready_at:
-			ready[id] = maxi(ready_at[id], since)
+			if parties.order(id) == Parties.EXPLORE:
+				exploring[id] = maxi(ready_at[id], since)
+			else:
+				questing[id] = maxi(ready_at[id], since)
 		var fast := fast_from >= 0 and since >= fast_from
-		var plans := _plans(dispatch, slots, ready, until, infirmary_tiers, guild_rank, fast)
-		# And at the first level-up its XP brings, so the parties choose again with it.
-		var level_up := _first_level_up(dispatch, plans, until, carry)
-		if level_up < until:
-			until = level_up
-			plans = _plans(dispatch, slots, ready, until, infirmary_tiers, guild_rank, fast)
+		var plans := _plans(dispatch, slots, questing, until, infirmary_tiers, guild_rank, fast)
+		plans.append_array(_explore_plans(dispatch, exploring, until, infirmary_tiers, goals_unlocked))
+		# And at the first level-up its XP brings, or the first floor that opens the next or is
+		# cleared, so the parties choose again with it.
+		var cut := mini(_first_level_up(dispatch, plans, until, carry), _first_floor_change(dispatch, plans, until, carry))
+		if cut < until:
+			until = cut
+			plans = _plans(dispatch, slots, questing, until, infirmary_tiers, guild_rank, fast)
+			plans.append_array(_explore_plans(dispatch, exploring, until, infirmary_tiers, goals_unlocked))
 		_average(dispatch, plans, until, carry)
 		for adventurer: String in dispatch.adventurers.roster:
 			dispatch.adventurers.level_up_all(adventurer)
@@ -321,6 +400,82 @@ static func _plans(dispatch: Dispatch, slots: int, ready_at: Dictionary[String, 
 	return plans
 
 
+# Plans, by expected values, the exploring of each party in `ready_at`, on Parties.EXPLORE, from
+# the unix seconds it is first ready there up to `to`, in a guild whose goals have unlocked
+# `goals_unlocked` and whose Infirmary reached its tiers at `infirmary_tiers`. In party order, each
+# takes the floor `_floor_for` picks, with the floors parties are out on and those taken before it
+# gone, and goes on trying it: a cycle is a try and the healing after it, faster from each
+# Infirmary tier on. Each plan as `_plans` gives it, its "share" all that floor, with "floor" and,
+# per cycle, "explored" percent and "material".
+static func _explore_plans(dispatch: Dispatch, ready_at: Dictionary[String, int], to: int, infirmary_tiers: PackedInt64Array, goals_unlocked: PackedStringArray) -> Array[Dictionary]:
+	var open := dispatch.open_floors(goals_unlocked)
+	var taken := _floors_out(dispatch)
+	var breaks: Array[int] = []
+	for time: int in infirmary_tiers + dispatch.kitchen_tiers:
+		breaks.append(time)
+	breaks.sort()
+	breaks.append(to)
+	var plans: Array[Dictionary] = []
+	for party: Dictionary in dispatch.adventurers.parties.parties:
+		var id: String = party["id"]
+		if not ready_at.has(id) or ready_at[id] >= to:
+			continue
+		var floor_id := _floor_for(dispatch, id, open, taken)
+		if floor_id.is_empty():
+			continue
+		taken.append(floor_id)
+		var members: PackedStringArray = party["members"]
+		var try := _try(dispatch, floor_id, members, dispatch.challenge_chances(floor_id, members), dispatch.try_points(floor_id))
+		# Over each span between Infirmary and Kitchen tiers, as many cycles as fit at that span's
+		# healing rate, counted by the Kitchen's tier.
+		var start: int = ready_at[id]
+		var cycles := 0.0
+		var kitchen_cycles: Array[float] = []
+		kitchen_cycles.resize(Dispatch.KITCHEN_XP_PERCENT.size() + 1)
+		kitchen_cycles.fill(0.0)
+		var since := start
+		for at: int in breaks:
+			var until := clampi(at, since, to)
+			var infirmary := Dispatch.tier_at(infirmary_tiers, since)
+			var heal_rate: int = 1 if infirmary == 0 else Dispatch.INFIRMARY_HEAL_RATES[infirmary - 1]
+			var span: float = (until - since) / (try["seconds"] + try["heal"] / heal_rate)
+			cycles += span
+			kitchen_cycles[Dispatch.tier_at(dispatch.kitchen_tiers, since)] += span
+			since = until
+		var chance: float = try["chance"]
+		var xp := 0.0
+		for tier: int in kitchen_cycles.size():
+			xp += kitchen_cycles[tier] / cycles * try["xp"][tier]
+		plans.append({
+			"id": id, "start": start, "members": members, "luck": dispatch.party_stat(members, "luck"),
+			"cycles": cycles, "share": {floor_id: 1.0}, "gold": try["gold"], "xp": xp, "drops": try["drops"],
+			"reputation": try["reputation"], "successes": {Dispatch.QUESTS[floor_id]["rank"]: chance},
+			"floor": floor_id,
+			"explored": chance * Labyrinth.SUCCESS_EXPLORED + (1.0 - chance) * Labyrinth.FAILURE_EXPLORED,
+			"material": chance * Labyrinth.SUCCESS_MATERIAL + (1.0 - chance) * Labyrinth.FAILURE_MATERIAL,
+		})
+	return plans
+
+
+# The unix seconds, up to `to`, at which the first floor explored in `plans` (`_explore_plans`)
+# reaches Labyrinth.NEXT_FLOOR_AT, opening the floor below, or 100%, after which the deepest floor
+# not yet cleared is chosen, with what earlier chunks left over in `carry` (`_whole`); `to` when none
+# does.
+static func _first_floor_change(dispatch: Dispatch, plans: Array[Dictionary], to: int, carry: Dictionary) -> int:
+	var first := to
+	for plan: Dictionary in plans:
+		if not plan.has("floor"):
+			continue
+		var explored := dispatch.labyrinth.explored_percent(plan["floor"])
+		var a_second: float = plan["cycles"] * plan["explored"] / (to - int(plan["start"]))
+		if explored >= 100 or a_second <= 0.0:
+			continue
+		var mark := Labyrinth.NEXT_FLOOR_AT if explored < Labyrinth.NEXT_FLOOR_AT else 100
+		var left: float = mark - explored - carry.get(plan["floor"] + ":explored", 0.0)
+		first = mini(first, int(plan["start"]) + maxi(1, ceili(left / a_second)))
+	return first
+
+
 # The unix seconds, up to `to`, at which the first member of `plans` (`_plans`) levels up as their
 # XP comes in, with what earlier chunks left over in `carry` (`_whole`); `to` when nobody does.
 static func _first_level_up(dispatch: Dispatch, plans: Array[Dictionary], to: int, carry: Dictionary) -> int:
@@ -335,9 +490,11 @@ static func _first_level_up(dispatch: Dispatch, plans: Array[Dictionary], to: in
 	return first
 
 
-# Settles `plans` (`_plans`) up to `to`: each party earns its cycles' gold, the guild their expected
-# reputation rounded down (never taking it below 0), and each member their XP and their expected
-# successes by quest rank, each rounded down, and adds their tries, revealing the quests tried; each
+# Settles `plans` (`_plans`, `_explore_plans`) up to `to`: each party earns its cycles' gold, the
+# guild their expected reputation rounded down (never taking it below 0), and each member their XP
+# and their expected successes by quest rank, each rounded down, and adds their tries, revealing the
+# quests tried; a floor explored gets its cycles' exploring and material as a return adds them
+# (Labyrinth.explore), its clear bonus included; each
 # a whole number with what earlier chunks left over in `carry` (`_whole`). Its loot is the expected
 # number of items, each drawn by a seed of the party, its first ready moment and the cycle, put into
 # the stash in time order across parties as a return puts it (Dispatch.stow_loot), selling what is
@@ -366,6 +523,9 @@ static func _average(dispatch: Dispatch, plans: Array[Dictionary], to: int, carr
 			dispatch.adventurers.gain_xp(member, _whole(carry, member + ":xp", cycles * plan["xp"], false))
 			for rank: String in plan["successes"]:
 				dispatch.adventurers.add_successes(member, rank, _whole(carry, member + ":" + rank, cycles * plan["successes"][rank], true))
+		if plan.has("floor"):
+			var floor_id: String = plan["floor"]
+			dispatch.labyrinth.explore(floor_id, _whole(carry, floor_id + ":explored", cycles * plan["explored"], false), _whole(carry, floor_id + ":material", cycles * plan["material"], false), dispatch.gold)
 		var share: Dictionary = plan["share"]
 		for quest: String in share:
 			var tried := _whole(carry, quest, cycles * share[quest], false)
@@ -401,10 +561,6 @@ static func _takes(dispatch: Dispatch, id: String, draws: Dictionary, seen: Dict
 	var parties := dispatch.adventurers.parties
 	var members: PackedStringArray = parties.party(id)["members"]
 	var party_rank := parties.rank(id, dispatch.adventurers.roster)
-	var spirit := dispatch.party_stat(members, "spirit")
-	var luck := dispatch.party_stat(members, "luck")
-	# How often a send gets a lucky break (Outcome.lucky_break), 0 to 1.
-	var lucky := mini(Outcome.MOST_LUCKY_BREAK_PERCENT, Outcome.LUCKY_BREAK_PERCENT_PER_POINT * luck) / 100.0
 	var takes := {}
 	for quest: String in draws:
 		var info: Dictionary = Dispatch.QUESTS[quest]
@@ -418,21 +574,33 @@ static func _takes(dispatch: Dispatch, id: String, draws: Dictionary, seen: Dict
 			low = Outcome.chance_range(challenges, 0, points).x
 		if low < LOWEST_LOW_END[parties.mode(id)]:
 			continue
-		var chance := ((1.0 - lucky) * Outcome.chance_percent(challenges, points) + lucky * Outcome.chance_percent(challenges, points, true)) / 100.0
-		var heal := _expected_damage(chance, Outcome.MOST_DAMAGE[info["rank"]], spirit, luck) * Dispatch.HEAL_SECONDS / Dispatch.HEAL_POINTS
-		var xp: Array[float] = []
-		for kitchen: int in Dispatch.KITCHEN_XP_PERCENT.size() + 1:
-			xp.append(chance * Dispatch.xp_share(info["xp"], true, members.size(), kitchen) + (1.0 - chance) * Dispatch.xp_share(info["xp"], false, members.size(), kitchen))
-		takes[quest] = {
-			"seconds": info["seconds"],
-			"heal": heal,
-			"gold": chance * info["gold"] + (1.0 - chance) * Dispatch.failure_gold(quest),
-			"xp": xp,
-			"drops": Gear.loot_percent(info["rank"], luck) / 100.0,
-			"reputation": chance * Dispatch.REPUTATION[info["rank"]] - (1.0 - chance) * Dispatch.FAILURE_REPUTATION,
-			"chance": chance,
-		}
+		takes[quest] = _try(dispatch, quest, members, challenges, points)
 	return takes
+
+
+# What a try of `members` at `quest`, meeting its challenges at `challenges` (Dispatch.challenge_chances)
+# with `points` from tries, can be expected to bring, as `_takes` has it, its chance counting the
+# lucky breaks the party's Luck brings.
+static func _try(dispatch: Dispatch, quest: String, members: PackedStringArray, challenges: Array[int], points: int) -> Dictionary:
+	var info: Dictionary = Dispatch.QUESTS[quest]
+	var spirit := dispatch.party_stat(members, "spirit")
+	var luck := dispatch.party_stat(members, "luck")
+	# How often a send gets a lucky break (Outcome.lucky_break), 0 to 1.
+	var lucky := mini(Outcome.MOST_LUCKY_BREAK_PERCENT, Outcome.LUCKY_BREAK_PERCENT_PER_POINT * luck) / 100.0
+	var chance := ((1.0 - lucky) * Outcome.chance_percent(challenges, points) + lucky * Outcome.chance_percent(challenges, points, true)) / 100.0
+	var heal := _expected_damage(chance, Outcome.MOST_DAMAGE[info["rank"]], spirit, luck) * Dispatch.HEAL_SECONDS / Dispatch.HEAL_POINTS
+	var xp: Array[float] = []
+	for kitchen: int in Dispatch.KITCHEN_XP_PERCENT.size() + 1:
+		xp.append(chance * Dispatch.xp_share(info["xp"], true, members.size(), kitchen) + (1.0 - chance) * Dispatch.xp_share(info["xp"], false, members.size(), kitchen))
+	return {
+		"seconds": info["seconds"],
+		"heal": heal,
+		"gold": chance * info["gold"] + (1.0 - chance) * Dispatch.failure_gold(quest),
+		"xp": xp,
+		"drops": Gear.loot_percent(info["rank"], luck) / 100.0,
+		"reputation": chance * Dispatch.REPUTATION[info["rank"]] - (1.0 - chance) * Dispatch.FAILURE_REPUTATION,
+		"chance": chance,
+	}
 
 
 # Each quest of `chances`, the quests the board offers by their Board.draw_chance, by how many come

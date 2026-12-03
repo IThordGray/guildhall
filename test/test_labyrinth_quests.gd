@@ -70,7 +70,7 @@ func test_exactly_pilgrims_maze_and_minotaur_are_labyrinth_quests_and_the_board_
 	var parties := _dispatch.adventurers.parties
 	var id := parties.party_of("bram")
 	assert_eq(parties.party(id)["members"], EVERYONE)
-	parties.set_auto(id, true)
+	parties.set_order(id, Parties.QUESTS)
 	parties.set_mode(id, Parties.BOLD)
 	assert_eq(Auto.pick(_dispatch, _board(["rats", "pilgrims"], 1_000), id, 1_000), "pilgrims")
 

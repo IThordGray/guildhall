@@ -245,7 +245,7 @@ func _ten_days_averaged(kitchen_tiers: PackedInt64Array) -> Array[int]:
 	var parties := dispatch.adventurers.parties
 	var party := parties.party_of("bram")
 	assert_eq(parties.party(party)["members"].size(), 4)
-	parties.set_auto(party, true)
+	parties.set_order(party, Parties.QUESTS)
 	parties.set_mode(party, Parties.BOLD)
 	dispatch.adventurers.gear.stash_cap = 100_000
 	var board := Board.new()

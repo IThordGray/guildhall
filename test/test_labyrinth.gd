@@ -182,7 +182,7 @@ func test_no_board_fill_draw_chance_or_auto_send_ever_picks_a_floor() -> void:
 		assert_true(drawn.has(quest), quest)
 	var parties := _dispatch.adventurers.parties
 	for party: Dictionary in parties.parties:
-		parties.set_auto(party["id"], true)
+		parties.set_order(party["id"], Parties.QUESTS)
 		parties.set_mode(party["id"], Parties.BOLD)
 	board = Board.new()
 	# An hour played out exactly.
