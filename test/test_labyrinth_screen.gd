@@ -187,27 +187,40 @@ func _new_game() -> Control:
 	return _main
 
 
-func test_the_labyrinth_tab_stays_disabled_until_goals_unlock_the_labyrinth_and_then_opens_the_labyrinth_screen() -> void:
+# The Work tab's Board | Labyrinth switch on the board or, for `labyrinth`, on the labyrinth.
+func _switch(main: Control, labyrinth: bool) -> Control:
+	return main.get_node("Body/%s/Scroll/Box/Switch" % ("Labyrinth" if labyrinth else "QuestBoard")) as Control
+
+
+func test_work_shows_only_the_board_with_no_switch_until_goals_unlock_the_labyrinth_and_then_its_switch_opens_the_labyrinth_and_the_board_again() -> void:
 	var main := _new_game()
-	var tab := main.get_node("TabBar/Tabs/Labyrinth") as Button
+	var board := main.get_node("Body/QuestBoard") as Control
 	var labyrinth := main.get_node("Body/Labyrinth") as Control
-	var hall := main.get_node("Body/HallView") as Control
 	await wait_process_frames(2)
-	assert_true(tab.disabled)
-	_tap(_middle_of(tab))
+	_tap(_middle_of(main.get_node("TabBar/Tabs/Work") as Control))
+	await wait_process_frames(2)
+	assert_true(board.visible)
+	assert_false(_switch(main, false).is_visible_in_tree())
 	assert_false(labyrinth.visible)
-	assert_true(hall.visible)
 	(main.get("_goals") as Goals).unlocked.append(Labyrinth.UNLOCK)
 	(main.get_node("Tick") as Timer).timeout.emit()
-	assert_false(tab.disabled)
-	_tap(_middle_of(tab))
+	await wait_process_frames(2)
+	var switch := _switch(main, false)
+	assert_true(switch.is_visible_in_tree())
+	assert_eq(_shown_texts(switch), ["Board", "Labyrinth"] as Array[String])
+	assert_true((switch.get_node("Row/Board") as Button).button_pressed)
+	_tap(_middle_of(switch.get_node("Row/Labyrinth") as Control))
+	await wait_process_frames(2)
 	assert_true(labyrinth.visible)
-	assert_false(hall.visible)
+	assert_false(board.visible)
+	assert_true((_switch(main, true).get_node("Row/Labyrinth") as Button).button_pressed)
 	assert_eq(_shown_texts(labyrinth.get_node("Scroll/Box/Floors").get_child(0))[0], "1")
-	# Away and back again.
-	_tap(_middle_of(main.get_node("TabBar/Tabs/Hall") as Control))
+	# And back to the board, whose switch still says Board.
+	_tap(_middle_of(_switch(main, true).get_node("Row/Board") as Control))
+	await wait_process_frames(2)
+	assert_true(board.visible)
 	assert_false(labyrinth.visible)
-	assert_true(hall.visible)
+	assert_true((switch.get_node("Row/Board") as Button).button_pressed)
 
 
 func test_a_tap_on_an_open_floor_opens_the_picker_for_it_whose_send_sends_by_hand_only_while_the_floor_is_open_and_goes_back_to_the_labyrinth() -> void:
@@ -219,7 +232,9 @@ func test_a_tap_on_an_open_floor_opens_the_picker_for_it_whose_send_sends_by_han
 	var labyrinth := main.get_node("Body/Labyrinth") as LabyrinthScreen
 	var picker := main.get_node("Body/PartyPicker") as PartyPicker
 	await wait_process_frames(2)
-	_tap(_middle_of(main.get_node("TabBar/Tabs/Labyrinth") as Control))
+	_tap(_middle_of(main.get_node("TabBar/Tabs/Work") as Control))
+	await wait_process_frames(2)
+	_tap(_middle_of(_switch(main, false).get_node("Row/Labyrinth") as Control))
 	await wait_process_frames(2)
 	_tap(_middle_of(labyrinth.get_node("Scroll/Box/Floors").get_child(0) as Control))
 	await wait_process_frames(2)

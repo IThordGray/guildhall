@@ -265,7 +265,14 @@ func _tab(tab: String) -> void:
 	await wait_process_frames(2)
 
 
-func test_on_the_labyrinth_tab_a_tap_on_the_open_elite_opens_the_picker_whose_send_sends_only_while_it_is_open() -> void:
+# The Work tab, switched to the labyrinth.
+func _to_labyrinth() -> void:
+	await _tab("Work")
+	_tap(_middle_of(_main.get_node("Body/QuestBoard/Scroll/Box/Switch/Row/Labyrinth") as Control))
+	await wait_process_frames(2)
+
+
+func test_on_the_labyrinth_a_tap_on_the_open_elite_opens_the_picker_whose_send_sends_only_while_it_is_open() -> void:
 	var main := _new_game()
 	var dispatch := main.get("_dispatch") as Dispatch
 	var labyrinth := main.get_node("Body/Labyrinth") as LabyrinthScreen
@@ -275,7 +282,7 @@ func test_on_the_labyrinth_tab_a_tap_on_the_open_elite_opens_the_picker_whose_se
 	(main.get("_hall") as Hall).ranked_at["C"] = opens - 1
 	dispatch.labyrinth.elite_seed = _elite_seed(period, "floor_2", "floor_1")
 	_at(opens + 5)
-	await _tab("Labyrinth")
+	await _to_labyrinth()
 	assert_eq(_deadly_rows(labyrinth).size(), 1)
 	assert_eq(_deadly_rows(labyrinth)[0][0], CRYPT)
 	_tap(_middle_of(_deadly_row(labyrinth)))
@@ -332,40 +339,41 @@ func _kill(party: PackedStringArray, dying: PackedStringArray) -> void:
 
 func _needs_you_rows() -> Array:
 	var rows := []
-	for row: Node in _main.get_node("Body/QuestBoard/Scroll/Box/NeedsYou").get_children():
+	for row: Node in _main.get_node("Body/Desk/Scroll/Box/NeedsYou").get_children():
 		rows.append(_shown_texts(row))
 	return rows
 
 
-func test_a_party_home_from_a_failed_elite_adds_a_fell_row_per_death_counted_on_the_quests_tab_which_the_player_clears_and_which_stays_cleared_after_save_and_load() -> void:
+func test_a_party_home_from_a_failed_elite_adds_a_fell_row_per_death_counted_on_the_desk_tab_which_the_player_clears_and_which_stays_cleared_after_save_and_load() -> void:
 	var main := _new_game()
-	var badge := main.get_node("TabBar/Tabs/Quests/Badge") as Label
-	var count := main.get_node("Body/QuestBoard/Scroll/Box/NeedsYouHeader/Count") as Label
-	var rows := main.get_node("Body/QuestBoard/Scroll/Box/NeedsYou")
+	var badge := main.get_node("TabBar/Tabs/Desk/Badge") as Label
+	var count := main.get_node("Body/Desk/Scroll/Box/NeedsYouHeader/Count") as Label
+	var rows := main.get_node("Body/Desk/Scroll/Box/NeedsYou")
 	assert_false(badge.visible)
 	_kill(PAIR, PAIR)
-	await _tab("Quests")
+	await _tab("Desk")
 	# Their gear filled the stash, so the elite's loot found it full and something was sold: no row
-	# for that, only the deaths.
+	# for that, only the deaths, after the first goal their return finished.
 	assert_eq((main.get("_dispatch") as Dispatch).sold_items, 1)
-	assert_eq(_needs_you_rows(), [["B", "Bram fell", CRYPT, "OK"], ["T", "Tobin fell", CRYPT, "OK"]])
+	var claim := ["Claim: Send a party on a quest", "10g", "Claim"]
+	assert_eq(_needs_you_rows(), [claim, ["B", "Bram fell", CRYPT, "OK"], ["T", "Tobin fell", CRYPT, "OK"]])
 	assert_true(badge.visible)
-	assert_eq(badge.text, "2")
-	assert_eq(count.text, "2")
+	assert_eq(badge.text, "3")
+	assert_eq(count.text, "3")
 	# A tap anywhere on a row clears it, and only it, for good.
-	_tap(_middle_of(rows.get_child(0) as Control))
+	_tap(_middle_of(rows.get_child(1) as Control))
 	await wait_process_frames(2)
-	assert_eq(_needs_you_rows(), [["T", "Tobin fell", CRYPT, "OK"]])
-	assert_eq(badge.text, "1")
+	assert_eq(_needs_you_rows(), [claim, ["T", "Tobin fell", CRYPT, "OK"]])
+	assert_eq(badge.text, "2")
 	var saved := Dispatch.load_or_start(SAVE_PATH, _now())
 	assert_eq(saved.fallen.size(), 2)
 	assert_eq(saved.unseen_fallen(), PackedInt32Array([1]))
 	assert_eq(saved.needs_you_count(), 1)
-	_tap(_middle_of(rows.get_child(0) as Control))
+	_tap(_middle_of(rows.get_child(1) as Control))
 	await wait_process_frames(2)
-	assert_eq(_needs_you_rows().size(), 0)
-	assert_false(badge.visible)
-	assert_false(count.is_visible_in_tree())
+	assert_eq(_needs_you_rows(), [claim])
+	assert_eq(badge.text, "1")
+	assert_eq(count.text, "1")
 	var loaded := Dispatch.load_or_start(SAVE_PATH, _now())
 	assert_eq(loaded.fallen.size(), 2)
 	assert_eq(loaded.unseen_fallen(), PackedInt32Array())
@@ -401,7 +409,7 @@ func test_if_the_adventurer_on_screen_dies_the_roster_shows_instead_in_portrait_
 	(main.get("_dispatch") as Dispatch).adventurers.add("ilse", Adventurers.STARTERS["ilse"], Adventurers.STARTING_STATS["ilse"], Adventurers.GROWTH["ilse"])
 	_rank_d(main.get("_dispatch") as Dispatch)
 	await _turn(false)
-	await _tab("Roster")
+	await _tab("People")
 	main.call("_open_adventurer", "bram", roster)
 	assert_true(adventurer.visible)
 	assert_false(roster.visible)
@@ -431,7 +439,7 @@ func test_if_everyone_dies_no_screen_crashes_and_the_roster_shows_with_no_one_se
 		await _turn(landscape)
 		var roster := main.get_node("Body/Roster") as Control
 		var adventurer := main.get_node("Body/Adventurer") as Control
-		await _tab("Roster")
+		await _tab("People")
 		main.call("_open_adventurer", "bram", roster)
 		assert_true(adventurer.visible)
 		_kill(PAIR, PAIR)
@@ -439,9 +447,13 @@ func test_if_everyone_dies_no_screen_crashes_and_the_roster_shows_with_no_one_se
 		assert_false(adventurer.visible, str(landscape))
 		assert_true(roster.visible, str(landscape))
 		assert_eq(_marked_rows(), [] as Array[int], str(landscape))
-		for tab: String in ["Hall", "Quests", "Labyrinth", "Roster"]:
+		for tab: String in ["Desk", "Hall", "Work"]:
 			await _tab(tab)
 			_tick()
+		await _to_labyrinth()
+		_tick()
+		await _tab("People")
+		_tick()
 		assert_true(roster.visible, str(landscape))
 		assert_false(adventurer.visible, str(landscape))
 		# A candidate shown who leaves goes back to the roster, nobody beside it.

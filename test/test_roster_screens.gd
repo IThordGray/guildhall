@@ -320,29 +320,31 @@ func _button_texts(node: Node) -> Array[String]:
 
 
 func test_needs_you_never_shows_loot_or_level_ups_and_shows_a_death_as_its_only_kind_of_row() -> void:
-	var board := _quests()
-	var header := board.get_node("Scroll/Box/NeedsYouHeader") as Control
-	var rows := board.get_node("Scroll/Box/NeedsYou")
+	var desk := _screen("res://screens/desk.tscn") as Desk
+	var goals := Goals.new()
+	var hall := Hall.new(1_000)
+	var header := desk.get_node("Scroll/Box/NeedsYouHeader") as Control
+	var rows := desk.get_node("Scroll/Box/NeedsYou")
 	# A full stash and level-ups as ready as an old save can hold them: nothing for Needs you.
 	_dispatch.adventurers.gear.stash = PackedStringArray(["moonweave_robe", "belt", "night_cloak", "sash", "quiver", "chapel_shield"])
 	_dispatch.adventurers.gain_xp("tobin", 10)
-	board.show_board(Board.new(), _dispatch, 1_000)
+	desk.show_desk(goals, _dispatch, hall, 1_000)
 	assert_false(header.visible)
 	assert_eq(rows.get_child_count(), 0)
 	# A death not yet seen is a row, the count says so, and nothing else joins it.
 	_dispatch.fallen.append({"name": "Maren", "quest": "elite_1", "at": 1_000})
-	board.show_board(Board.new(), _dispatch, 1_001)
+	desk.show_desk(goals, _dispatch, hall, 1_001)
 	assert_true(header.visible)
 	assert_eq((header.get_node("Count") as Label).text, "1")
 	assert_eq(rows.get_child_count(), 1)
 	assert_has(_texts(rows.get_child(0)), "Maren fell")
 	# Nothing changed: the row is the same one.
 	var first := rows.get_child(0)
-	board.show_board(Board.new(), _dispatch, 1_002)
+	desk.show_desk(goals, _dispatch, hall, 1_002)
 	assert_same(rows.get_child(0), first)
 	for text: String in ["Stash full", "Level up ready"]:
-		assert_does_not_have(_texts(board), text)
-	assert_null(board.get_node_or_null("Scroll/Box/NeedsYouHeader/Done"))
+		assert_does_not_have(_texts(desk), text)
+	assert_null(desk.get_node_or_null("Scroll/Box/NeedsYouHeader/Done"))
 
 
 func test_the_adventurer_screen_has_no_level_up_button_and_always_shows_xp_toward_the_next_level() -> void:

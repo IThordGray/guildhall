@@ -188,13 +188,17 @@ func test_a_tap_on_an_item_row_asks_to_buy_that_item_and_on_a_material_row_to_se
 	assert_eq(sold, ["Riverglass"] as Array[String])
 
 
-# The game as main.tscn runs it, on a new game saved at SAVE_PATH.
+# The game as main.tscn runs it, on a new game saved at SAVE_PATH, on the Hall tab.
 func _new_game() -> Control:
 	MainScript.set("save_path", SAVE_PATH)
 	DirAccess.remove_absolute(SAVE_PATH)
 	_main = (load("res://main.tscn") as PackedScene).instantiate() as Control
 	_layer.add_child(_main)
 	(_main.get_node("Start/Menu/Choices/NewGame") as Button).pressed.emit()
+	# The game opens on the Desk: the Hall tab, as a tap on it presses it.
+	var hall_tab := _main.get_node("TabBar/Tabs/Hall") as Button
+	hall_tab.button_pressed = true
+	hall_tab.button_group.pressed.emit(hall_tab)
 	return _main
 
 

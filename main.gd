@@ -10,8 +10,8 @@ const RAIL_WIDTH_PX: float = 200.0
 const SIDE_MARGIN_PX: float = 44.0
 ## In landscape, the space between the screens and the window's top and bottom.
 const END_MARGIN_PX: float = 32.0
-## In landscape, the Armory, the Outfit preview, the swap pick, the Market and the Storeroom are a
-## centred column at most this wide.
+## In landscape, the Desk, the Armory, the Outfit preview, the swap pick, the Market and the
+## Storeroom are a centred column at most this wide.
 const COLUMN_WIDTH_PX: float = 1100.0
 ## In landscape, the share of the body's width the quest board or the labyrinth takes; the party
 ## picker has the rest.
@@ -73,9 +73,11 @@ var _shown_adventurer: String = ""
 ## someone new takes their place.
 var _shown_visitor: int = Roster.NO_VISITOR
 var _visitor_who: Dictionary = {}
-## The screen the Adventurer screen's Back returns to, the Roster.
+## The screen the Adventurer screen's Back returns to: the Roster, or the Desk.
 var _adventurer_from: Control
-## The screen the party picker sends from and goes back to: the Quests board or the Labyrinth.
+## The screen the Reception's Back returns to: the Hall, or the Desk.
+var _reception_from: Control
+## The screen the party picker sends from and goes back to: the Work tab's board or labyrinth.
 var _picker_from: Control
 ## Whether the window is wider than tall, so the landscape layout shows.
 var _landscape: bool = false
@@ -88,6 +90,7 @@ var _portrait_places: Dictionary[Control, Array] = {}
 @onready var _gold_label: Label = $TopBar/Row/GoldLabel
 @onready var _parties_label: Label = $TopBar/Row/PartiesLabel
 @onready var _body: Control = $Body
+@onready var _desk: Desk = $Body/Desk
 @onready var _hall_view: HallView = $Body/HallView
 @onready var _market_screen: MarketScreen = $Body/Market
 @onready var _storeroom_screen: StoreroomScreen = $Body/Storeroom
@@ -96,8 +99,12 @@ var _portrait_places: Dictionary[Control, Array] = {}
 @onready var _tabs: BoxContainer = $TabBar/Tabs
 @onready var _rail_gold: Control = $TabBar/Tabs/Gold
 @onready var _rail_gold_label: Label = $TabBar/Tabs/Gold/Label
-@onready var _needs_you_badge: Label = $TabBar/Tabs/Quests/Badge
-@onready var _walk_in_badge: Label = $TabBar/Tabs/Roster/Badge
+@onready var _desk_tab: Button = $TabBar/Tabs/Desk
+@onready var _hall_tab: Button = $TabBar/Tabs/Hall
+@onready var _work_tab: Button = $TabBar/Tabs/Work
+@onready var _people_tab: Button = $TabBar/Tabs/People
+@onready var _needs_you_badge: Label = $TabBar/Tabs/Desk/Badge
+@onready var _walk_in_badge: Label = $TabBar/Tabs/People/Badge
 @onready var _roster: Roster = $Body/Roster
 @onready var _adventurer: Adventurer = $Body/Adventurer
 @onready var _armory: Armory = $Body/Armory
@@ -106,7 +113,6 @@ var _portrait_places: Dictionary[Control, Array] = {}
 @onready var _swap_pick: SwapPick = $Body/SwapPick
 @onready var _picker: PartyPicker = $Body/PartyPicker
 @onready var _labyrinth: LabyrinthScreen = $Body/Labyrinth
-@onready var _labyrinth_tab: Button = $TabBar/Tabs/Labyrinth
 @onready var _convert_panel: ConvertPanel = $Body/ConvertPanel
 @onready var _confirm_sheet: ConfirmSheet = $ConfirmSheet
 @onready var _tick: Timer = $Tick
@@ -125,7 +131,7 @@ func _ready() -> void:
 	_hall_view.upgrade_pressed.connect(func(slot: String) -> void:
 		_upgrading = slot
 		_confirm(UPGRADE))
-	_hall_view.reception_pressed.connect(_open_reception)
+	_hall_view.reception_pressed.connect(_open_reception.bind(_hall_view))
 	_hall_view.storeroom_pressed.connect(_open_storeroom)
 	_storeroom_screen.back_pressed.connect(_close_storeroom)
 	_storeroom_screen.upgrade_pressed.connect(func() -> void:
@@ -157,11 +163,17 @@ func _ready() -> void:
 	_confirm_sheet.confirmed.connect(_on_confirmed)
 	_convert_panel.convert_pressed.connect(_on_convert_pressed)
 	_convert_panel.back_pressed.connect(_close_convert)
-	($TabBar/Tabs/Hall as Button).button_group.pressed.connect(_on_tab_pressed)
-	_board.send_pressed.connect(_on_send_pressed)
-	_board.fallen_seen.connect(func(index: int) -> void:
+	_hall_tab.button_group.pressed.connect(_on_tab_pressed)
+	_desk.claim_pressed.connect(_on_claim_pressed)
+	_desk.promote_all_pressed.connect(_promote)
+	_desk.adventurer_pressed.connect(_open_adventurer.bind(_desk))
+	_desk.reception_pressed.connect(_open_reception.bind(_desk))
+	_desk.fallen_seen.connect(func(index: int) -> void:
 		_dispatch.see_fallen(index)
 		_checkpoint(_now()))
+	_board.send_pressed.connect(_on_send_pressed)
+	_board.labyrinth_pressed.connect(_show_work.bind(true))
+	_labyrinth.board_pressed.connect(_show_work.bind(false))
 	# The checkpoint before brings the party up to now as it was set; the one after sends it at once
 	# when it is ready.
 	_board.order_picked.connect(func(party: String, order: String) -> void:
@@ -219,7 +231,7 @@ func _ready() -> void:
 	_outfit.back_pressed.connect(_close_outfit)
 	_outfit.outfit_pressed.connect(_on_outfit_pressed)
 	_adventurer.back_pressed.connect(_on_adventurer_back)
-	_adventurer.promote_pressed.connect(_on_promote_pressed)
+	_adventurer.promote_pressed.connect(func(adventurer: String) -> void: _promote(PackedStringArray([adventurer])))
 	_adventurer.wear_pressed.connect(_on_wear_pressed)
 	_adventurer.take_off_pressed.connect(_on_take_off_pressed)
 	# The checkpoint before brings parties due home by now home, outfitted as things were set.
@@ -248,7 +260,7 @@ func _ready() -> void:
 	_test_speed.pressed.connect(_on_test_speed_pressed)
 	_start.continue_pressed.connect(_open_game)
 	_start.new_game_pressed.connect(_on_new_game)
-	for part: Control in [_tab_bar, _body, _board, _labyrinth, _roster, _adventurer, _armory, _outfit, _reception, _swap_pick, _convert_panel, _picker, _market_screen, _storeroom_screen]:
+	for part: Control in [_tab_bar, _body, _desk, _board, _labyrinth, _roster, _adventurer, _armory, _outfit, _reception, _swap_pick, _convert_panel, _picker, _market_screen, _storeroom_screen]:
 		_portrait_places[part] = [
 			Vector4(part.anchor_left, part.anchor_top, part.anchor_right, part.anchor_bottom),
 			Vector4(part.offset_left, part.offset_top, part.offset_right, part.offset_bottom),
@@ -359,7 +371,7 @@ func _checkpoint(now: int) -> void:
 	_gold_label.text = str(_gold.amount)
 	_rail_gold_label.text = _gold_label.text
 	_parties_label.text = str(_dispatch.outings.size())
-	var needs_you := _dispatch.needs_you_count()
+	var needs_you := _desk.show_desk(_goals, _dispatch, _hall, now)
 	_needs_you_badge.text = str(needs_you)
 	_needs_you_badge.visible = needs_you > 0
 	_walk_in_badge.visible = not _walk_ins.walk_in.is_empty()
@@ -372,7 +384,7 @@ func _checkpoint(now: int) -> void:
 	var exploring_from := Auto.explore_from(_goals.unlocked, _hall.tier_times("map_room"))
 	_board.show_board(_quest_board, _dispatch, now, _goals.is_unlocked(Goals.AUTO), story, _hall.ranked_at.has("C"), exploring_from >= 0 and exploring_from <= now)
 	_picker.show_board(_quest_board, story, _dispatch.open_floors(_goals.unlocked), _dispatch.open_elites(_hall.ranked_at.get("C", -1), now))
-	_labyrinth_tab.disabled = not _goals.is_unlocked(Labyrinth.UNLOCK)
+	_board.show_switch(_goals.is_unlocked(Labyrinth.UNLOCK))
 	if _labyrinth.visible:
 		_labyrinth.show_labyrinth(_dispatch, _goals.unlocked, now, _hall.ranked_at.get("C", -1))
 	_roster.show_dispatch(_dispatch, now)
@@ -558,15 +570,17 @@ func _close_convert() -> void:
 	_hall_view.show()
 
 
-func _open_reception() -> void:
+# Opens the Reception from `from`, the Hall or the Desk, which Back returns to.
+func _open_reception(from: Control) -> void:
+	_reception_from = from
 	_reception.show_guild(_hall, _dispatch, _now())
-	_hall_view.hide()
+	from.hide()
 	_reception.show()
 
 
 func _close_reception() -> void:
 	_reception.hide()
-	_hall_view.show()
+	_reception_from.show()
 
 
 # Opens the Storeroom `slot`, counting what its rules sold from what the player had seen, which is
@@ -629,20 +643,20 @@ func _on_party_sent(quest: String, party: PackedStringArray) -> void:
 	_checkpoint(now)
 
 
-# Back to the Quests or Labyrinth screen it was opened from, or, in landscape, its prompt; when
+# Back to the board or labyrinth it was opened from, or, in landscape, its prompt; when
 # another screen shows instead, it stays.
 func _close_picker() -> void:
 	_picker.close()
 	_show_with_picker(_picker_from, _picker_from.visible or _picker.visible)
 
 
-# Opens `adventurer` from `from`, the Roster, which Back returns to. In landscape the roster stays
-# beside them, without Back, unless their tray is open. One gone from the guild, such as one who
-# died, opens the Roster tab instead.
+# Opens `adventurer` from `from`, the Roster or the Desk, which Back returns to. In landscape the
+# roster stays beside them, without Back, unless their tray is open. One gone from the guild, such as
+# one who died, opens `from` instead.
 func _open_adventurer(adventurer: String, from: Control) -> void:
 	if not _dispatch.adventurers.roster.has(adventurer):
-		_adventurer.hide()
-		_show_roster()
+		_adventurer_from = from
+		_on_adventurer_back()
 		return
 	_shown_visitor = Roster.NO_VISITOR
 	_shown_adventurer = adventurer
@@ -795,17 +809,23 @@ func _on_adventurer_swiped(step: int) -> void:
 	_show_adventurer(_now())
 
 
+# Back to the screen the Adventurer screen was opened from: the Desk, or the Roster tab.
 func _on_adventurer_back() -> void:
 	_adventurer.hide()
-	_show_roster()
+	if _adventurer_from == _desk:
+		_desk.show()
+	else:
+		_show_roster()
 
 
-# The checkpoint before the promotion fills the board's slots due by now at the rank before it, so
-# only refills after it can draw on the new rank.
-func _on_promote_pressed(adventurer: String) -> void:
+# Promotes each of `adventurers` who can be: one from their Promote, all from the Desk's Promote all.
+# The checkpoint before fills the board's slots due by now at the ranks before, so only refills after
+# it can draw on the new ranks.
+func _promote(adventurers: PackedStringArray) -> void:
 	var now := _now()
 	_checkpoint(now)
-	_dispatch.adventurers.promote(adventurer, not _dispatch.quest_of(adventurer).is_empty())
+	for adventurer: String in adventurers:
+		_dispatch.adventurers.promote(adventurer, not _dispatch.quest_of(adventurer).is_empty())
 	_checkpoint(now)
 
 
@@ -833,14 +853,14 @@ func _on_stop_training_pressed(adventurer: String) -> void:
 
 
 # Shows the adventurer the Adventurer screen is on, as they are at `now`, their row marked while
-# the roster is beside them; once they have gone from the guild, such as by dying, the Roster tab.
+# the roster is beside them; once they have gone from the guild, such as by dying, the screen they
+# were opened from.
 func _show_adventurer(now: int) -> void:
 	if _shown_visitor != Roster.NO_VISITOR:
 		_show_visitor(now)
 		return
 	if not _dispatch.adventurers.roster.has(_shown_adventurer):
-		_adventurer.hide()
-		_show_roster()
+		_on_adventurer_back()
 		return
 	_adventurer.show_adventurer(_shown_adventurer, _dispatch, _hall.training_places(now), now, _hall.stint_xp(now))
 	_roster.mark(_shown_adventurer if _landscape and _adventurer_from == _roster else "")
@@ -862,13 +882,13 @@ func _show_visitor(now: int) -> void:
 
 # A tab pressed in code does not signal its group, so the tab is shown here.
 func _on_go_send() -> void:
-	var quests_tab := $TabBar/Tabs/Quests as Button
-	quests_tab.button_pressed = true
-	_on_tab_pressed(quests_tab)
+	_work_tab.button_pressed = true
+	_on_tab_pressed(_work_tab)
 
 
 func _on_tab_pressed(tab: BaseButton) -> void:
-	_hall_view.visible = tab == $TabBar/Tabs/Hall
+	_desk.visible = tab == _desk_tab
+	_hall_view.visible = tab == _hall_tab
 	_market_screen.hide()
 	_storeroom_screen.hide()
 	_roster.hide()
@@ -879,13 +899,17 @@ func _on_tab_pressed(tab: BaseButton) -> void:
 	_swap_pick.hide()
 	_convert_panel.hide()
 	_picker.close()
-	if tab == _labyrinth_tab:
-		_labyrinth.show_labyrinth(_dispatch, _goals.unlocked, _now(), _hall.ranked_at.get("C", -1))
-		_show_with_picker(_labyrinth, true)
-	else:
-		_show_with_picker(_board, tab == $TabBar/Tabs/Quests)
-	if tab == $TabBar/Tabs/Roster:
+	_show_with_picker(_board, tab == _work_tab)
+	if tab == _people_tab:
 		_show_roster()
+
+
+# Shows the Work tab's labyrinth when `labyrinth`, else its board, closing any quest or floor picked.
+func _show_work(labyrinth: bool) -> void:
+	_picker.close()
+	if labyrinth:
+		_labyrinth.show_labyrinth(_dispatch, _goals.unlocked, _now(), _hall.ranked_at.get("C", -1))
+	_show_with_picker(_labyrinth if labyrinth else _board, true)
 
 
 # The window's shape picks the layout, wider than tall being landscape: the rail instead of the
@@ -906,6 +930,7 @@ func _lay_out() -> void:
 	_tab_bar.theme_type_variation = &"Rail" if landscape else &"BottomBar"
 	_test_speed.reparent(_tabs if landscape else $TopBar/Row, false)
 	_test_speed.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if landscape else TextServer.AUTOWRAP_OFF
+	_desk.set_landscape(landscape)
 	_hall_view.set_landscape(landscape)
 	_board.set_landscape(landscape)
 	_adventurer.set_landscape(landscape)
@@ -927,7 +952,7 @@ func _lay_out() -> void:
 		_place(_reception, full, Vector4.ZERO)
 		# Where the Adventurer screen keeps its left column.
 		_place(_roster, Vector4(0, 0, Adventurer.SIDE_SHARE, 1), Vector4(0, 0, -Adventurer.SIDE_GAP_PX / 2, 0))
-		for column: Control in [_armory, _outfit, _swap_pick, _convert_panel, _market_screen, _storeroom_screen]:
+		for column: Control in [_desk, _armory, _outfit, _swap_pick, _convert_panel, _market_screen, _storeroom_screen]:
 			_place(column, Vector4(0.5, 0, 0.5, 1), Vector4(-COLUMN_WIDTH_PX / 2, 0, COLUMN_WIDTH_PX / 2, 0))
 		_place(_picker, Vector4(BOARD_SHARE, 0, 1, 1), Vector4(SIDE_MARGIN_PX / 2, 0, 0, 0))
 	_show_with_picker(_picker_from, _picker_from.visible or _picker.visible)
@@ -950,7 +975,7 @@ static func _place(control: Control, anchors: Vector4, offsets: Vector4) -> void
 	control.set_anchor_and_offset(SIDE_BOTTOM, anchors.w, offsets.w, true)
 
 
-# Shows `screen`, the Quests board or the Labyrinth, with the party picker, hiding the other; or
+# Shows `screen`, the Work tab's board or labyrinth, with the party picker, hiding the other; or
 # hides them all when `shown` is false. In landscape the picker sits beside `screen`, prompting for a
 # quest or a floor until one is picked; in portrait it takes `screen`'s place while one is picked.
 func _show_with_picker(screen: Control, shown: bool) -> void:

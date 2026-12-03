@@ -3,8 +3,8 @@ extends Control
 
 ## The player asked to send a party on `quest`, a key of Dispatch.QUESTS.
 signal send_pressed(quest: String)
-## The player saw the death at `index` in Dispatch.fallen.
-signal fallen_seen(index: int)
+## The player switched Work to the labyrinth, in the board's place.
+signal labyrinth_pressed
 ## The player gave the party with `party`, its id (Parties), the order `order` (Parties.order).
 signal order_picked(party: String, order: String)
 ## The player asked to switch the Quests mode of the party with `party` between Safe and Bold.
@@ -56,9 +56,6 @@ var _unknown_shown: Dictionary[String, int] = {}
 var _meta: Dictionary[String, Label] = {}
 ## The board's slots shown, so the rows change only when the board does.
 var _shown: PackedStringArray = PackedStringArray()
-## The deaths not yet seen the Needs you rows were built from, so they are rebuilt only when those
-## change.
-var _needs_you_shown: PackedInt32Array = PackedInt32Array()
 ## The dispatch, board and time last shown, so turning the window shows each row's time left in the
 ## new layout at once.
 var _dispatch: Dispatch
@@ -83,9 +80,7 @@ var _party_rows: Dictionary[String, PartyRow] = {}
 ## their own, so the narrow board column keeps room for the name and where the party is.
 var _landscape: bool = false
 
-@onready var _needs_you_header: Control = $Scroll/Box/NeedsYouHeader
-@onready var _needs_you_count: Label = $Scroll/Box/NeedsYouHeader/Count
-@onready var _needs_you: VBoxContainer = $Scroll/Box/NeedsYou
+@onready var _switch: Control = $Scroll/Box/Switch
 @onready var _parties_section: Control = $Scroll/Box/PartiesSection
 @onready var _party_list: VBoxContainer = $Scroll/Box/PartyList
 @onready var _list: VBoxContainer = $Scroll/Box/List
@@ -142,7 +137,12 @@ class Look extends RefCounted:
 
 
 func _ready() -> void:
-	for list: VBoxContainer in [_needs_you, _party_list, _story_list, _list]:
+	# The switch stays on Board here; the labyrinth shows in the board's place with its own switch.
+	var board_button := $Scroll/Box/Switch/Row/Board as Button
+	($Scroll/Box/Switch/Row/Labyrinth as Button).pressed.connect(func() -> void:
+		board_button.button_pressed = true
+		labyrinth_pressed.emit())
+	for list: VBoxContainer in [_party_list, _story_list, _list]:
 		list.draw.connect(draw_card.bind(list))
 		# Rows moving inside the list move the lines between them.
 		list.sort_children.connect(list.queue_redraw)
@@ -182,9 +182,14 @@ func _ready() -> void:
 		var row := PanelContainer.new()
 		row.theme_type_variation = &"CardRow"
 		row.add_child(line)
-		_rows[quest] = _tap_row(row, send_pressed.emit.bind(quest))
+		_rows[quest] = tap_row(row, send_pressed.emit.bind(quest))
 		_rows[quest].visible = false
 		_list.add_child(_rows[quest])
+
+
+## Shows the Board | Labyrinth switch once the labyrinth is open.
+func show_switch(labyrinth_open: bool) -> void:
+	_switch.visible = labyrinth_open
 
 
 ## Landscape shows how many parties are out beside the title, puts each party row's faces and order
@@ -198,8 +203,7 @@ func set_landscape(landscape: bool) -> void:
 		show_board(_board, _dispatch, _now, _auto_unlocked, _story, _rank_c, _explore_unlocked)
 
 
-## Shows what needs the player in `dispatch` (deaths not yet seen) and every party with where it is
-## at `now` and its order, then the open story quests in `story` (Dispatch.open_story_quests) in a
+## Shows every party in `dispatch` with where it is at `now` and its order, then the open story quests in `story` (Dispatch.open_story_quests) in a
 ## Story band, hidden with none, then the quests in `board`'s slots in order, each with the time until it leaves the board, and beside the board's
 ## label, while a slot is empty, the soonest refill. An unknown challenge shows the time to its reveal
 ## while the Map room is revealing it. Each party's order control offers Rest and the orders
@@ -215,7 +219,6 @@ func show_board(board: Board, dispatch: Dispatch, now: int, auto_unlocked: bool 
 	_rank_c = rank_c
 	_story = story
 	_parties_count.text = str(dispatch.outings.size())
-	_show_needs_you(dispatch)
 	_show_parties(dispatch, now)
 	_show_challenges(dispatch)
 	_story_section.visible = not story.is_empty()
@@ -295,7 +298,7 @@ func _story_row(quest: String, words: VBoxContainer) -> StoryRow:
 	var row := PanelContainer.new()
 	row.theme_type_variation = &"CardRow"
 	row.add_child(line)
-	parts.row = _tap_row(row, send_pressed.emit.bind(quest))
+	parts.row = tap_row(row, send_pressed.emit.bind(quest))
 	return parts
 
 
@@ -459,51 +462,6 @@ func _show_challenges(dispatch: Dispatch) -> void:
 			_chips[quest].add_child(chip("?", &"PillUnknown") if challenge in unknown else chip(challenge, &"Pill"))
 
 
-func _show_needs_you(dispatch: Dispatch) -> void:
-	var unseen := dispatch.unseen_fallen()
-	if unseen == _needs_you_shown:
-		return
-	_needs_you_shown = unseen
-	for row: Node in _needs_you.get_children():
-		_needs_you.remove_child(row)
-		row.queue_free()
-	for i: int in unseen:
-		_needs_you.add_child(_fallen_row(i, dispatch.fallen[i]))
-	_needs_you_count.text = str(dispatch.needs_you_count())
-	_needs_you_header.visible = _needs_you.get_child_count() > 0
-	_needs_you.visible = _needs_you_header.visible
-
-
-# The row saying who died in `death`, the death at `index` in Dispatch.fallen, and on which elite,
-# with OK, which marks it seen.
-func _fallen_row(index: int, death: Dictionary) -> Control:
-	var ok := Button.new()
-	ok.text = "OK"
-	ok.theme_type_variation = &"GoldLink"
-	ok.pressed.connect(fallen_seen.emit.bind(index))
-	var who: String = death["name"]
-	return Touch.whole_card(_needs_you_row(token(who.left(1), {}), _label(who + " fell", &"AlertTitle"), Dispatch.QUESTS[death["quest"]]["name"], ok), ok)
-
-
-# A closed Needs you row: `picture`, then `title` over `sub` on one line, then `action`.
-static func _needs_you_row(picture: Control, title: Label, sub: String, action: Button) -> PanelContainer:
-	title.autowrap_mode = TextServer.AUTOWRAP_OFF
-	var words := VBoxContainer.new()
-	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	words.alignment = BoxContainer.ALIGNMENT_CENTER
-	words.add_child(title)
-	words.add_child(one_line(sub, &"Caption"))
-	var line := HBoxContainer.new()
-	line.add_theme_constant_override("separation", ROW_GAP_PX)
-	line.add_child(picture)
-	line.add_child(words)
-	line.add_child(action)
-	var row := PanelContainer.new()
-	row.theme_type_variation = &"CardRow"
-	row.add_child(line)
-	return row
-
-
 # A row per party, rebuilt only when a party is made, goes or changes members; each tick changes only
 # its words, bar and switch.
 func _show_parties(dispatch: Dispatch, now: int) -> void:
@@ -565,7 +523,7 @@ func _party_row(id: String, members: PackedStringArray, roster: Dictionary) -> P
 	words.add_child(top)
 	words.add_child(parts.middle)
 	words.add_child(status)
-	# The order control: a segment per order in a bar, like the Hall | Town switch.
+	# The order control: a segment per order in a bar, like the Board | Labyrinth switch.
 	var group := ButtonGroup.new()
 	var segments := HBoxContainer.new()
 	segments.add_theme_constant_override("separation", 0)
@@ -708,9 +666,9 @@ func _tokens(party: PackedStringArray, roster: Dictionary) -> HBoxContainer:
 	return stack
 
 
-# `card` over a ListRow button its size, so a tap anywhere on it calls `on_tap` and the row lights
-# while pressed: nothing on the card takes the press.
-static func _tap_row(card: Control, on_tap: Callable) -> MarginContainer:
+## `card` over a ListRow button its size, so a tap anywhere on it calls `on_tap` and the row lights
+## while pressed: nothing on the card takes the press.
+static func tap_row(card: Control, on_tap: Callable) -> MarginContainer:
 	var tap := Button.new()
 	tap.theme_type_variation = &"ListRow"
 	tap.pressed.connect(on_tap)

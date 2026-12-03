@@ -33,13 +33,18 @@ func after_each() -> void:
 	DirAccess.remove_absolute(SAVE_PATH)
 
 
-# The game as main.tscn runs it, on a new game saved at SAVE_PATH, its clock 10 seconds ahead.
+# The game as main.tscn runs it, on a new game saved at SAVE_PATH, its clock 10 seconds ahead, on
+# the Hall tab.
 func _new_game() -> Control:
 	MainScript.set("save_path", SAVE_PATH)
 	DirAccess.remove_absolute(SAVE_PATH)
 	_main = (load("res://main.tscn") as PackedScene).instantiate() as Control
 	_layer.add_child(_main)
 	(_main.get_node("Start/Menu/Choices/NewGame") as Button).pressed.emit()
+	# The game opens on the Desk: the Hall tab, as a tap on it presses it.
+	var hall_tab := _main.get_node("TabBar/Tabs/Hall") as Button
+	hall_tab.button_pressed = true
+	hall_tab.button_group.pressed.emit(hall_tab)
 	_at(_now() + 10)
 	return _main
 

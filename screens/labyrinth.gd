@@ -8,6 +8,8 @@ extends Control
 ## The player asked to send a party on `quest`, a floor (a key of Labyrinth.FLOORS) or an elite, open
 ## with nobody on it.
 signal send_pressed(quest: String)
+## The player switched Work to the board, in the labyrinth's place.
+signal board_pressed
 
 ## Each material's colour on its square.
 const MATERIAL_COLORS: Dictionary[String, Color] = {"Glowmoss": Color("8fd18a"), "Riverglass": Color("7fb3d5"), "Bone silver": Color("d8cfc0")}
@@ -62,6 +64,11 @@ class FloorRow extends RefCounted:
 
 
 func _ready() -> void:
+	# The switch stays on Labyrinth here; the board shows in the labyrinth's place with its own switch.
+	var labyrinth_button := $Scroll/Box/Switch/Row/Labyrinth as Button
+	($Scroll/Box/Switch/Row/Board as Button).pressed.connect(func() -> void:
+		labyrinth_button.button_pressed = true
+		board_pressed.emit())
 	_floors.draw.connect(QuestBoard.draw_card.bind(_floors))
 	_floors.sort_children.connect(_floors.queue_redraw)
 	_deadly.draw.connect(QuestBoard.draw_card.bind(_deadly))
