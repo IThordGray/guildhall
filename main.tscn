@@ -1,4 +1,4 @@
-[gd_scene load_steps=23 format=3]
+[gd_scene load_steps=24 format=3]
 
 [ext_resource type="Script" path="res://main.gd" id="1_main"]
 [ext_resource type="PackedScene" path="res://screens/quest_board.tscn" id="2_board"]
@@ -21,6 +21,7 @@
 [ext_resource type="PackedScene" path="res://screens/town.tscn" id="22_town"]
 [ext_resource type="PackedScene" path="res://screens/market.tscn" id="23_market"]
 [ext_resource type="PackedScene" path="res://screens/storeroom.tscn" id="24_storeroom"]
+[ext_resource type="PackedScene" path="res://screens/outfit.tscn" id="25_outfit"]
 
 [sub_resource type="ButtonGroup" id="ButtonGroup_tabs"]
 
@@ -129,6 +130,11 @@ layout_mode = 1
 offset_bottom = -24.0
 
 [node name="Armory" parent="Body" instance=ExtResource("17_armory")]
+visible = false
+layout_mode = 1
+offset_bottom = -24.0
+
+[node name="Outfit" parent="Body" instance=ExtResource("25_outfit")]
 visible = false
 layout_mode = 1
 offset_bottom = -24.0

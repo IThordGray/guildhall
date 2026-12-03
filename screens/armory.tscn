@@ -35,6 +35,34 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 28
 
+[node name="OnReturn" type="PanelContainer" parent="Box/Scroll/Lists"]
+layout_mode = 2
+theme_type_variation = &"ProgressList"
+
+[node name="Row" type="PanelContainer" parent="Box/Scroll/Lists/OnReturn"]
+layout_mode = 2
+theme_type_variation = &"ProgressRow"
+
+[node name="Line" type="HBoxContainer" parent="Box/Scroll/Lists/OnReturn/Row"]
+layout_mode = 2
+theme_override_constants/separation = 32
+
+[node name="Text" type="Label" parent="Box/Scroll/Lists/OnReturn/Row/Line"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"RowTitle"
+text = "Outfit on return"
+vertical_alignment = 1
+autowrap_mode = 3
+
+[node name="Switch" type="Button" parent="Box/Scroll/Lists/OnReturn/Row/Line"]
+visible = false
+custom_minimum_size = Vector2(100, 56)
+layout_mode = 2
+size_flags_vertical = 4
+theme_type_variation = &"Switch"
+toggle_mode = true
+
 [node name="StashSection" type="Label" parent="Box/Scroll/Lists"]
 layout_mode = 2
 theme_type_variation = &"Section"
@@ -48,7 +76,20 @@ theme_type_variation = &"ProgressList"
 layout_mode = 2
 theme_override_constants/separation = 0
 
-[node name="Back" type="Button" parent="Box"]
+[node name="Buttons" type="HBoxContainer" parent="Box"]
+layout_mode = 2
+theme_override_constants/separation = 24
+
+[node name="Back" type="Button" parent="Box/Buttons"]
+custom_minimum_size = Vector2(300, 144)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Back"
+
+[node name="Outfit" type="Button" parent="Box/Buttons"]
+visible = false
 custom_minimum_size = Vector2(0, 144)
 layout_mode = 2
-text = "Back"
+size_flags_horizontal = 3
+theme_type_variation = &"GoldButton"
+text = "Outfit everyone home"

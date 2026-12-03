@@ -10,8 +10,8 @@ const RAIL_WIDTH_PX: float = 200.0
 const SIDE_MARGIN_PX: float = 44.0
 ## In landscape, the space between the screens and the window's top and bottom.
 const END_MARGIN_PX: float = 32.0
-## In landscape, the Armory, the swap pick, the Market and the Storeroom are a centred column at
-## most this wide.
+## In landscape, the Armory, the Outfit preview, the swap pick, the Market and the Storeroom are a
+## centred column at most this wide.
 const COLUMN_WIDTH_PX: float = 1100.0
 ## In landscape, the share of the body's width the quest board or the labyrinth takes; the party
 ## picker has the rest.
@@ -104,6 +104,7 @@ var _portrait_places: Dictionary[Control, Array] = {}
 @onready var _roster: Roster = $Body/Roster
 @onready var _adventurer: Adventurer = $Body/Adventurer
 @onready var _armory: Armory = $Body/Armory
+@onready var _outfit: OutfitScreen = $Body/Outfit
 @onready var _reception: Reception = $Body/Reception
 @onready var _swap_pick: SwapPick = $Body/SwapPick
 @onready var _picker: PartyPicker = $Body/PartyPicker
@@ -213,10 +214,33 @@ func _ready() -> void:
 	_adventurer.dismiss_pressed.connect(_on_dismiss_pressed)
 	_armory.back_pressed.connect(_on_armory_back)
 	_armory.sell_pressed.connect(_on_sell_pressed)
+	_armory.outfit_pressed.connect(_open_outfit)
+	# The checkpoint before brings parties due home by now home as it was set.
+	_armory.on_return_toggled.connect(func(on: bool) -> void:
+		var now := _now()
+		_checkpoint(now)
+		_dispatch.adventurers.gear.outfit_on_return = on
+		_checkpoint(now))
+	_outfit.back_pressed.connect(_close_outfit)
+	_outfit.outfit_pressed.connect(_on_outfit_pressed)
 	_adventurer.back_pressed.connect(_on_adventurer_back)
 	_adventurer.promote_pressed.connect(_on_promote_pressed)
 	_adventurer.wear_pressed.connect(_on_wear_pressed)
 	_adventurer.take_off_pressed.connect(_on_take_off_pressed)
+	# The checkpoint before brings parties due home by now home, outfitted as things were set.
+	_adventurer.toward_pressed.connect(func(adventurer: String, title: String) -> void:
+		var now := _now()
+		_checkpoint(now)
+		if title.is_empty():
+			_dispatch.adventurers.gear.toward.erase(adventurer)
+		else:
+			_dispatch.adventurers.gear.toward[adventurer] = title
+		_checkpoint(now))
+	_adventurer.pin_pressed.connect(func(adventurer: String, slot: String, on: bool) -> void:
+		var now := _now()
+		_checkpoint(now)
+		_dispatch.adventurers.gear.pin(adventurer, slot, on)
+		_checkpoint(now))
 	_adventurer.train_pressed.connect(_on_train_pressed)
 	_adventurer.stop_training_pressed.connect(_on_stop_training_pressed)
 	_adventurer.swiped.connect(_on_adventurer_swiped)
@@ -229,7 +253,7 @@ func _ready() -> void:
 	_test_speed.pressed.connect(_on_test_speed_pressed)
 	_start.continue_pressed.connect(_open_game)
 	_start.new_game_pressed.connect(_on_new_game)
-	for part: Control in [_tab_bar, _body, _board, _labyrinth, _roster, _adventurer, _armory, _reception, _swap_pick, _convert_panel, _picker, _market_screen, _storeroom_screen]:
+	for part: Control in [_tab_bar, _body, _board, _labyrinth, _roster, _adventurer, _armory, _outfit, _reception, _swap_pick, _convert_panel, _picker, _market_screen, _storeroom_screen]:
 		_portrait_places[part] = [
 			Vector4(part.anchor_left, part.anchor_top, part.anchor_right, part.anchor_bottom),
 			Vector4(part.offset_left, part.offset_top, part.offset_right, part.offset_bottom),
@@ -362,7 +386,15 @@ func _checkpoint(now: int) -> void:
 	if _adventurer.visible:
 		_show_adventurer(now)
 	if _armory.visible:
-		_armory.show_gear(_dispatch.adventurers)
+		_armory.show_gear(_dispatch.adventurers, not _outfit_plan().is_empty())
+	if _outfit.visible:
+		# Once nothing would change, such as after the party it would change left, there is nothing
+		# to preview.
+		var plan := _outfit_plan()
+		if plan.is_empty():
+			_close_outfit()
+		else:
+			_outfit.show_plan(plan, _dispatch.adventurers)
 	if _storeroom_screen.visible:
 		_storeroom_screen.show_storeroom(_storeroom, _hall, _storeroom_slot, _dispatch, _dispatch.outings.size(), now)
 	if _reception.visible:
@@ -687,7 +719,7 @@ func _on_sell_pressed(item: String) -> void:
 
 
 func _on_armory_pressed() -> void:
-	_armory.show_gear(_dispatch.adventurers)
+	_armory.show_gear(_dispatch.adventurers, not _outfit_plan().is_empty())
 	_roster.hide()
 	_adventurer.hide()
 	_armory.show()
@@ -696,6 +728,29 @@ func _on_armory_pressed() -> void:
 func _on_armory_back() -> void:
 	_armory.hide()
 	_show_roster()
+
+
+# What outfitting everyone home would change now (Outfit.plan).
+func _outfit_plan() -> Array[Dictionary]:
+	return Outfit.plan(_dispatch.adventurers, Outfit.everyone_home(_dispatch))
+
+
+func _open_outfit() -> void:
+	_outfit.show_plan(_outfit_plan(), _dispatch.adventurers)
+	_armory.hide()
+	_outfit.show()
+
+
+func _close_outfit() -> void:
+	_outfit.hide()
+	_on_armory_pressed()
+
+
+# Every checkpoint shows the preview again, so it shows what outfitting now does, which this applies.
+func _on_outfit_pressed() -> void:
+	Outfit.by_hand(_dispatch)
+	_close_outfit()
+	_checkpoint(_now())
 
 
 func _on_hire_pressed(slot: int) -> void:
@@ -834,6 +889,7 @@ func _on_tab_pressed(tab: BaseButton) -> void:
 	_roster.hide()
 	_adventurer.hide()
 	_armory.hide()
+	_outfit.hide()
 	_reception.hide()
 	_swap_pick.hide()
 	_convert_panel.hide()
@@ -887,7 +943,7 @@ func _lay_out() -> void:
 		_place(_reception, full, Vector4.ZERO)
 		# Where the Adventurer screen keeps its left column.
 		_place(_roster, Vector4(0, 0, Adventurer.SIDE_SHARE, 1), Vector4(0, 0, -Adventurer.SIDE_GAP_PX / 2, 0))
-		for column: Control in [_armory, _swap_pick, _convert_panel, _market_screen, _storeroom_screen]:
+		for column: Control in [_armory, _outfit, _swap_pick, _convert_panel, _market_screen, _storeroom_screen]:
 			_place(column, Vector4(0.5, 0, 0.5, 1), Vector4(-COLUMN_WIDTH_PX / 2, 0, COLUMN_WIDTH_PX / 2, 0))
 		_place(_picker, Vector4(BOARD_SHARE, 0, 1, 1), Vector4(SIDE_MARGIN_PX / 2, 0, 0, 0))
 	_show_with_picker(_picker_from, _picker_from.visible or _picker.visible)

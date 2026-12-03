@@ -18,6 +18,12 @@ signal dismiss_pressed(adventurer: String)
 ## The player chose to move `adventurer` to `to`: a party's id, Parties.RESERVES or
 ## Parties.NEW_PARTY. Only a move Parties.move_refusal allows is asked for.
 signal party_pressed(adventurer: String, to: String)
+## The player set what `adventurer` is outfitted toward (Gear.toward): `title`, a key of
+## Adventurers.PAIR_TITLES or a value of Adventurers.STAT_TITLES, or "" for their own title.
+signal toward_pressed(adventurer: String, title: String)
+## The player pinned `adventurer`'s `slot`, a key of Gear.SLOTS, so Outfit leaves it alone (`on`
+## true), or unpinned it.
+signal pin_pressed(adventurer: String, slot: String, on: bool)
 ## The player swiped to the next adventurer in roster order (`step` 1) or the previous (`step` -1).
 signal swiped(step: int)
 ## A slot's tray opened (`open` true) or closed.
@@ -85,8 +91,14 @@ const SLOT_GAP_PX: Vector2i = Vector2i(16, 6)
 ## How tall Back is: as the scene has it in portrait; in landscape a small button, so the header
 ## still fits.
 const BACK_HEIGHT_PX: Vector2i = Vector2i(144, Roster.SMALL_BUTTON_PX)
-## What the tray is open on instead of a gear slot when it lists the parties to move to.
+## What the tray is open on instead of a gear slot when it lists the parties to move to, or the
+## titles to outfit toward.
 const PARTY_TRAY: String = "party"
+const TOWARD_TRAY: String = "toward"
+## The pin a pinned slot shows on its box's top-left corner: the box it is drawn in, which sticks out
+## past the corner as the fit badge does, and its head's radius.
+const PIN_MARK_PX: int = 44
+const PIN_HEAD_PX: float = 9.0
 ## A press-drag-release at least this far sideways, and further sideways than up or down, is a swipe.
 const SWIPE_MIN_PX: float = 120.0
 
@@ -152,6 +164,10 @@ var _press_at: Vector2 = Vector2.ZERO
 ## "Party · <name>", or Reserve, and Change, which opens the party tray.
 @onready var _party_line: HBoxContainer = $Box/Scroll/Content/Card/Header/Row/Words/PartyLine
 @onready var _party_name: Label = $Box/Scroll/Content/Card/Header/Row/Words/PartyLine/Name
+## "Outfit toward · <title>", with "now <their title>" when that differs, and Change, which opens the
+## titles' tray.
+@onready var _toward_line: HBoxContainer = $Box/Scroll/Content/Card/Header/Row/Words/TowardLine
+@onready var _toward_name: Label = $Box/Scroll/Content/Card/Header/Row/Words/TowardLine/Name
 @onready var _last_level_up: Label = $Box/Scroll/Content/Card/Stats/Rows/LastLevelUp
 @onready var _training_notes: Label = $Box/Scroll/Content/Card/Stats/Rows/TrainingNotes
 ## The key to the gear badges, shown while any slot has stash items that fit.
@@ -167,6 +183,8 @@ var _press_at: Vector2 = Vector2.ZERO
 @onready var _tray: PanelContainer = $Box/Scroll/Content/Tray
 @onready var _tray_title: Label = $Box/Scroll/Content/Tray/Rows/Line/Title
 @onready var _tray_list: VBoxContainer = $Box/Scroll/Content/Tray/Rows/List
+## On a slot's tray, Pin or Unpin.
+@onready var _pin: Button = $Box/Scroll/Content/Tray/Rows/Line/Pin
 
 
 func _ready() -> void:
@@ -216,6 +234,9 @@ func _ready() -> void:
 	($Box/Back as Button).pressed.connect(back_pressed.emit)
 	($Box/Scroll/Content/Tray/Rows/Line/Done as Button).pressed.connect(_open_tray.bind("", -1))
 	($Box/Scroll/Content/Card/Header/Row/Words/PartyLine/Change as Button).pressed.connect(_on_slot_tapped.bind(PARTY_TRAY))
+	($Box/Scroll/Content/Card/Header/Row/Words/TowardLine/Change as Button).pressed.connect(_on_slot_tapped.bind(TOWARD_TRAY))
+	_pin.pressed.connect(func() -> void:
+		pin_pressed.emit(_adventurer, _tray_slot, not _dispatch.adventurers.gear.pinned(_adventurer, _tray_slot)))
 	# Leaving the screen, by Back or anything else, closes the tray.
 	visibility_changed.connect(func() -> void:
 		if not visible:
@@ -372,6 +393,10 @@ func show_adventurer(adventurer: String, dispatch: Dispatch, training_places: in
 	var party := adventurers.parties.party(adventurers.parties.party_of(adventurer))
 	_party_line.visible = true
 	_party_name.text = "Reserve" if party.is_empty() else party["name"]
+	_toward_line.visible = true
+	var title := adventurers.title(adventurer)
+	var toward: String = adventurers.gear.toward.get(adventurer, "")
+	_toward_name.text = "Own title" if toward.is_empty() else (toward if toward == title else "%s · now %s" % [toward, title])
 	_show_gear_choice()
 
 
@@ -397,7 +422,7 @@ func show_visitor(visitor: Dictionary, walk_in: bool, refusal: String, free_bed:
 	var health_text := _health.get_child(1) as Label
 	health_text.text = "%d / %d" % [most, most]
 	health_text.theme_type_variation = &"Meta"
-	for part: Control in [_progress, _xp, _promote, _training_xp, _stop, _train, _dismiss, _party_line, _last_level_up, _training_notes, _stash, _tray, $Side]:
+	for part: Control in [_progress, _xp, _promote, _training_xp, _stop, _train, _dismiss, _party_line, _toward_line, _last_level_up, _training_notes, _stash, _tray, $Side]:
 		part.visible = false
 	_hire.visible = not walk_in
 	_hire.text = "Hire · %dg" % Recruits.hire_gold(visitor)
@@ -417,7 +442,7 @@ func show_visitor(visitor: Dictionary, walk_in: bool, refusal: String, free_bed:
 	var gear_shown := [who, visitor["worn"].duplicate(), no_fits, "", false]
 	if gear_shown != _gear_shown:
 		_gear_shown = gear_shown
-		_show_gear(gear_shown[1], no_fits, false)
+		_show_gear(gear_shown[1], no_fits, false, PackedStringArray())
 
 
 # What the gear choice changes on screen: the health and the stat chips, previewing the item picked
@@ -444,10 +469,11 @@ func _show_gear_choice() -> void:
 	var fits: Array[int] = []
 	for slot: String in Gear.SLOTS:
 		fits.append(gear.fitting(slot).size())
-	var gear_shown := [_adventurer, gear.worn[_adventurer].duplicate(), fits, _tray_slot, true]
+	var pinned: PackedStringArray = gear.pins.get(_adventurer, PackedStringArray()).duplicate()
+	var gear_shown := [_adventurer, gear.worn[_adventurer].duplicate(), fits, _tray_slot, true, pinned]
 	if gear_shown != _gear_shown:
 		_gear_shown = gear_shown
-		_show_gear(gear_shown[1], fits, true)
+		_show_gear(gear_shown[1], fits, true, pinned)
 	# Beside the roster the stash stays under the gear, dimmed, while the tray has the left column.
 	_stash.visible = _tray_slot.is_empty() or _beside_roster
 	_stash.modulate.a = 1.0 if _tray_slot.is_empty() else SLOT_DIM_ALPHA
@@ -459,6 +485,8 @@ func _show_gear_choice() -> void:
 		if stash_shown != _stash_shown:
 			_stash_shown = stash_shown
 			_show_stash(gear)
+	_pin.visible = Gear.SLOTS.has(_tray_slot)
+	_pin.text = "Unpin" if _tray_slot in pinned else "Pin"
 	if _tray_slot == PARTY_TRAY:
 		var parties := adventurers.parties
 		# A party's members are shared with Parties, so the copy is what was shown.
@@ -468,6 +496,11 @@ func _show_gear_choice() -> void:
 		if party_shown != _tray_shown:
 			_tray_shown = party_shown
 			_show_party_tray()
+	elif _tray_slot == TOWARD_TRAY:
+		var toward_shown := [_adventurer, TOWARD_TRAY, gear.toward.get(_adventurer, ""), adventurers.title(_adventurer)]
+		if toward_shown != _tray_shown:
+			_tray_shown = toward_shown
+			_show_toward_tray()
 	elif _tray.visible:
 		var worn: String = gear.worn[_adventurer].get(_tray_slot, "")
 		var tray_shown := [_adventurer, _tray_slot, worn, gear.stash.duplicate(), _picked, _dispatch.wear_refusal(_adventurer), _dispatch.take_off_refusal(_adventurer, _tray_slot)]
@@ -610,8 +643,8 @@ static func bonus_label(item: String) -> Label:
 # A slot that `fits` (a count per slot, in the same order) says stash items fit is bordered gold and
 # counts them in a badge on its corner, an empty one with a "+" inside. While a tray is open its slot
 # is bordered gold and the others dimmed, without badges. While `tappable`, a tap anywhere on a slot,
-# box or name, opens its tray or closes it.
-func _show_gear(worn: Dictionary, fits: Array[int], tappable: bool) -> void:
+# box or name, opens its tray or closes it, and a slot in `pinned` shows a pin on its other corner.
+func _show_gear(worn: Dictionary, fits: Array[int], tappable: bool, pinned: PackedStringArray) -> void:
 	for cell: Node in _gear.get_children():
 		cell.queue_free()
 	_fit_key.visible = _tray_slot.is_empty() and fits.any(func(count: int) -> bool: return count > 0)
@@ -663,6 +696,8 @@ func _show_gear(worn: Dictionary, fits: Array[int], tappable: bool) -> void:
 			open.pressed.connect(_on_slot_tapped.bind(slot))
 			if fit > 0 and _tray_slot.is_empty():
 				open.add_child(_fit_badge(fit, box_px))
+			if slot in pinned:
+				open.add_child(_pin_mark(box_px))
 			stack.add_child(open)
 		if not _tray_slot.is_empty() and slot != _tray_slot:
 			stack.modulate.a = SLOT_DIM_ALPHA
@@ -686,6 +721,26 @@ static func _fit_badge(fit: int, box_px: int) -> Label:
 	badge.offset_top = -FIT_BADGE_OVERHANG_PX
 	badge.offset_bottom = FIT_BADGE_PX - FIT_BADGE_OVERHANG_PX
 	return badge
+
+
+# The pin on the top-left corner of a pinned slot's box `box_px` square, hung from the slot's button
+# as the fit badge is: a gold head on a needle.
+static func _pin_mark(box_px: int) -> Control:
+	var mark := Control.new()
+	mark.name = "PinMark"
+	mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mark.anchor_left = 0.5
+	mark.anchor_right = 0.5
+	mark.offset_left = -box_px / 2.0 - FIT_BADGE_OVERHANG_PX
+	mark.offset_right = mark.offset_left + PIN_MARK_PX
+	mark.offset_top = -FIT_BADGE_OVERHANG_PX
+	mark.offset_bottom = PIN_MARK_PX - FIT_BADGE_OVERHANG_PX
+	mark.draw.connect(func() -> void:
+		var gold := mark.get_theme_color(&"font_color", &"GoldLink")
+		var head := Vector2(PIN_MARK_PX * 0.6, PIN_MARK_PX * 0.4)
+		mark.draw_line(head, Vector2(PIN_MARK_PX * 0.2, PIN_MARK_PX * 0.8), gold, 4.0, true)
+		mark.draw_circle(head, PIN_HEAD_PX, gold))
+	return mark
 
 
 # "STASH · N / cap" over every stash item's icon as a tile, a tap on which opens its slot's tray
@@ -766,6 +821,32 @@ func _show_party_tray() -> void:
 	var reserves := parties.reserves(adventurers.roster)
 	_add_party_row(Parties.RESERVES, current, "Reserve", _faces(reserves) if not reserves.is_empty() else _caption("Nobody"), null)
 	_add_party_row(Parties.NEW_PARTY, current, "+ New party", _caption("On their own"), null)
+
+
+# "OUTFIT TOWARD · <NAME>", then a row for their own title, naming it, and one per title, its stats
+# under it: the pair titles, then the stat titles. The one they are outfitted toward is bordered
+# gold; a tap anywhere on another sets it, the tray staying open.
+func _show_toward_tray() -> void:
+	for row: Node in _tray_list.get_children():
+		row.queue_free()
+	var adventurers := _dispatch.adventurers
+	_tray_title.text = "OUTFIT TOWARD · " + adventurers.roster[_adventurer]["name"].to_upper()
+	var current: String = adventurers.gear.toward.get(_adventurer, "")
+	var titles: Array[String] = [""]
+	titles.append_array(Adventurers.PAIR_TITLES.keys())
+	titles.append_array(Adventurers.STAT_TITLES.values())
+	for title: String in titles:
+		var under := "now " + adventurers.title(_adventurer)
+		if not title.is_empty():
+			var names := PackedStringArray()
+			for stat: String in Outfit.title_stats(title):
+				names.append(Adventurers.STATS[stat])
+			under = " · ".join(names)
+		var title_label := Label.new()
+		title_label.text = "Own title" if title.is_empty() else title
+		title_label.theme_type_variation = &"RowTitle"
+		var row := _tray_row_of(Control.new(), title_label, _caption(under), null, &"TrayRowPicked" if title == current else &"TrayRow")
+		_tray_list.add_child(row if title == current else _tappable(row, toward_pressed.emit.bind(_adventurer, title)))
 
 
 # A party tray row for `to` (a party's id, Parties.RESERVES or Parties.NEW_PARTY) titled `title`

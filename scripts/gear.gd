@@ -85,6 +85,15 @@ var stash_cap: int = Hall.LAYOUTS[Hall.NEW_LAYOUT]["stash"]
 ## (`fit_to_slots`), until the first checkpoint takes them (`take_left_over`) to put away: the
 ## stash's size is only known then. Not saved.
 var left_over: PackedStringArray = PackedStringArray()
+## The title each adventurer is outfitted toward (Outfit), a key of Adventurers.PAIR_TITLES or a
+## value of Adventurers.STAT_TITLES; missing for their own title.
+var toward: Dictionary[String, String] = {}
+## The slots of each adventurer that Outfit leaves alone, keys of SLOTS; missing for none.
+var pins: Dictionary[String, PackedStringArray] = {}
+## How many times the player has outfitted everyone home by hand, for good.
+var outfits_by_hand: int = 0
+## Whether each party coming home is outfitted from the stash (Outfit.ON_RETURN_AFTER).
+var outfit_on_return: bool = false
 
 
 ## The points `adventurer`'s items add to `stat`.
@@ -240,7 +249,8 @@ func take_off(adventurer: String, slot: String) -> bool:
 
 
 ## Takes everything off `adventurer`, who is leaving the guild, into the stash in SLOTS order, and
-## forgets what they wore. Returns the items that found the stash full: those leave with them.
+## forgets what they wore, what they are outfitted toward and their pins. Returns the items that
+## found the stash full: those leave with them.
 func strip(adventurer: String) -> PackedStringArray:
 	var gone := PackedStringArray()
 	for slot: String in SLOTS:
@@ -248,7 +258,27 @@ func strip(adventurer: String) -> PackedStringArray:
 		if not item.is_empty() and not stow(item):
 			gone.append(item)
 	worn.erase(adventurer)
+	toward.erase(adventurer)
+	pins.erase(adventurer)
 	return gone
+
+
+## Whether Outfit leaves `adventurer`'s `slot` alone.
+func pinned(adventurer: String, slot: String) -> bool:
+	return slot in pins.get(adventurer, PackedStringArray())
+
+
+## Pins `adventurer`'s `slot` when `on`, so Outfit leaves it alone, else unpins it.
+func pin(adventurer: String, slot: String, on: bool) -> void:
+	var slots: PackedStringArray = pins.get(adventurer, PackedStringArray())
+	if on and slot not in slots:
+		slots.append(slot)
+	elif not on and slot in slots:
+		slots.remove_at(slots.find(slot))
+	if slots.is_empty():
+		pins.erase(adventurer)
+	else:
+		pins[adventurer] = slots
 
 
 ## How many of `adventurer`'s items `strip` would find no room for in the stash now.
@@ -260,6 +290,10 @@ func leaving_with(adventurer: String) -> int:
 func write(file: ConfigFile) -> void:
 	file.set_value("gear", "worn", worn)
 	file.set_value("gear", "stash", stash)
+	file.set_value("gear", "toward", toward)
+	file.set_value("gear", "pins", pins)
+	file.set_value("gear", "outfits_by_hand", outfits_by_hand)
+	file.set_value("gear", "outfit_on_return", outfit_on_return)
 
 
 ## `left_over`, emptied: whoever takes them puts them away.
@@ -290,8 +324,9 @@ static func fit_to_slots(worn: Dictionary) -> Dictionary:
 	return {"worn": kept, "left": left}
 
 
-## The gear saved at `path`, or nothing worn and an empty stash when the save has none. What a save
-## from before four slots has worn is fitted to them (`fit_to_slots`); the rest is `left_over`.
+## The gear saved at `path`, or nothing worn and an empty stash when the save has none. A save from
+## before Outfit has everyone toward their own title, no pins, no outfits by hand and Outfit on
+## return off. What a save from before four slots has worn is fitted to them (`fit_to_slots`); the rest is `left_over`.
 static func load_or_start(path: String) -> Gear:
 	var gear := Gear.new()
 	var file := ConfigFile.new()
@@ -299,6 +334,10 @@ static func load_or_start(path: String) -> Gear:
 		return gear
 	gear.worn.assign(file.get_value("gear", "worn"))
 	gear.stash = file.get_value("gear", "stash", PackedStringArray())
+	gear.toward.assign(file.get_value("gear", "toward", {}))
+	gear.pins.assign(file.get_value("gear", "pins", {}))
+	gear.outfits_by_hand = int(file.get_value("gear", "outfits_by_hand", 0))
+	gear.outfit_on_return = bool(file.get_value("gear", "outfit_on_return", false))
 	for adventurer: String in gear.worn:
 		var fitted := fit_to_slots(gear.worn[adventurer])
 		gear.worn[adventurer] = fitted["worn"]

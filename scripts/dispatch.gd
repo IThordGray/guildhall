@@ -673,8 +673,8 @@ func returned_since_checkpoint(now: int) -> bool:
 ## elite takes those it brings to 0 health or below out of the guild for good (`fallen`), injures
 ## those it leaves under a
 ## quarter of their health, reveals the quest's challenges, puts the gold it earned into `gold` and
-## its loot into the stash (`stow_loot`); XP is raised by the Kitchen's tier at the return
-## (`kitchen_tiers`, `xp_share`). Debriefs a save from before held unread are paid first, the same
+## its loot into the stash (`stow_loot`), then outfits the party from it (`outfit_home`); XP is
+## raised by the Kitchen's tier at the return (`kitchen_tiers`, `xp_share`). Debriefs a save from before held unread are paid first, the same
 ## way. Last, everyone takes every level-up their XP is enough for (Adventurers.level_up_all), so
 ## nobody waits to level up, a save from before with level-ups ready included.
 ## `infirmary_tiers` is the unix seconds the guild's Infirmary reached each tier (Hall.tier_times),
@@ -777,6 +777,14 @@ func _bring_home(outing: Dictionary) -> void:
 	var item := Gear.loot(outing["seed"], quest["rank"], luck)
 	if not item.is_empty():
 		stow_loot(item)
+	outfit_home(party)
+
+
+## Outfits `members`, a party come home, from the stash (Outfit.outfit) while Outfit on return is on
+## (Gear.outfit_on_return); those gone from the guild are left out.
+func outfit_home(members: PackedStringArray) -> void:
+	if adventurers.gear.outfit_on_return:
+		Outfit.outfit(adventurers, members)
 
 
 ## Puts `item`, loot coming home, into the stash; when the stash is full, the worst of the stash and

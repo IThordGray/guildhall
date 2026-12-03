@@ -235,6 +235,31 @@ theme_type_variation = &"GoldLink"
 theme_override_font_sizes/font_size = 33
 text = "Change ›"
 
+[node name="TowardLine" type="HBoxContainer" parent="Box/Scroll/Content/Card/Header/Row/Words"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="Label" type="Label" parent="Box/Scroll/Content/Card/Header/Row/Words/TowardLine"]
+layout_mode = 2
+size_flags_vertical = 4
+theme_type_variation = &"Caption"
+text = "Outfit toward ·"
+
+[node name="Name" type="Label" parent="Box/Scroll/Content/Card/Header/Row/Words/TowardLine"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+theme_type_variation = &"Secondary"
+theme_override_font_sizes/font_size = 33
+text_overrun_behavior = 3
+
+[node name="Change" type="Button" parent="Box/Scroll/Content/Card/Header/Row/Words/TowardLine"]
+layout_mode = 2
+size_flags_vertical = 4
+theme_type_variation = &"GoldLink"
+theme_override_font_sizes/font_size = 33
+text = "Change ›"
+
 [node name="Stats" type="PanelContainer" parent="Box/Scroll/Content/Card"]
 layout_mode = 2
 
@@ -377,6 +402,12 @@ size_flags_horizontal = 3
 theme_type_variation = &"SectionGold"
 vertical_alignment = 1
 text_overrun_behavior = 3
+
+[node name="Pin" type="Button" parent="Box/Scroll/Content/Tray/Rows/Line"]
+visible = false
+layout_mode = 2
+theme_type_variation = &"GoldLink"
+text = "Pin"
 
 [node name="Done" type="Button" parent="Box/Scroll/Content/Tray/Rows/Line"]
 layout_mode = 2

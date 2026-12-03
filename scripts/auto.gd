@@ -132,7 +132,8 @@ static func _next_change(dispatch: Dispatch, board: Board, now: int, rank_c_at: 
 # (`_plans`) and settled (`_average`), while Auto is `unlocked`, in chunks of at most `chunk_seconds`
 # (LEVEL_UP_SECONDS), each ending at the first level-up its XP brings (`_first_level_up`) and followed
 # by every level-up anyone's XP is enough for (Adventurers.level_up_all), with the slower refill up to
-# the moment the Quest hall reaches Board.FAST_REFILL_TIER and the faster from then on; and the board
+# the moment the Quest hall reaches Board.FAST_REFILL_TIER and the faster from then on; each party so
+# settled then comes home at `to`, outfitted as a return is (Dispatch.outfit_home); and the board
 # is drawn afresh at `to` (Board.redraw). The other arguments are as for `checkpoint`.
 static func _settle(dispatch: Dispatch, board: Board, to: int, quest_halls_done: PackedInt64Array, infirmary_tiers: PackedInt64Array, map_room_tiers: PackedInt64Array, quest_hall_tiers: PackedInt64Array, guild_rank: String, unlocked: bool, chunk_seconds: int = LEVEL_UP_SECONDS) -> void:
 	var parties := dispatch.adventurers.parties
@@ -181,6 +182,10 @@ static func _settle(dispatch: Dispatch, board: Board, to: int, quest_halls_done:
 		for adventurer: String in dispatch.adventurers.roster:
 			dispatch.adventurers.level_up_all(adventurer)
 		since = until
+	# The averaged parties end it home, in party order.
+	for party: Dictionary in parties.parties:
+		if ready_at.has(party["id"]) and ready_at[party["id"]] < to:
+			dispatch.outfit_home(party["members"])
 	board.redraw(dispatch, to, quest_halls_done, map_room_tiers, quest_hall_tiers, guild_rank)
 
 
