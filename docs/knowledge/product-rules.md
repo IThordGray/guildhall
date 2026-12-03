@@ -10,10 +10,12 @@ it merges. Screens and wording live in the code.
 
 - Progress runs on wall-clock time, open or closed. Up to 3 hours away gives the same result as
   watching. A longer absence settles everything before its last 3 hours at once: parties out come
-  home, each Auto party earns the expected gold, XP, reputation, tries and loot of the quests the board would
-  offer it and its mode takes (loot is sold by the Storeroom's rules or a full stash, as a return's is), everyone
+  home, each party on Quests earns the expected gold, XP, reputation, tries and loot of the quests the board would
+  offer it and its mode takes, and each party on Explore those of the floor runs it would make, with
+  the exploring, materials, floors opening and clear bonus they bring (loot is sold by the Storeroom's rules or a full stash, as a return's is), everyone
   ends that part home and healed, and the board is drawn fresh from saved state. Level-ups apply
-  inside that part as it goes, chunk by chunk, each party choosing again with its new stats, so
+  inside that part as it goes, chunk by chunk, each party choosing again with its new stats and whenever a floor opens or is
+  cleared, so
   the averages keep tracking what watching would give.
   The last 3 hours then play out as watching.
 - Every timer and outcome is computed from saved state and timestamps, never accumulated frame by
@@ -120,7 +122,7 @@ it merges. Screens and wording live in the code.
 - A goal's unlock can open a story quest, the labyrinth or a room type (the Kitchen, after The cook's
   debt); a save that claimed a goal before it unlocked anything still gets the unlock.
 - Auto unlocks with the side goal "Send 10 quests by hand": quests the player sends, counted when
-  they come home. Until then parties can't use Auto and its switch is hidden. Saves from before
+  they come home. Until then no party can be on Quests and the order control offers no Quests. Saves from before
   goals keep Auto.
 
 ## Labyrinth
@@ -128,17 +130,21 @@ it merges. Screens and wording live in the code.
 - The labyrinth opens when the goal "Finish The sealed gate" is claimed. Floor 1 is open from then;
   each floor after opens once the floor above is 50% explored.
 - An expedition sends a whole party to an open floor, one party per floor at a time. A floor is
-  never on the board, never expires, Auto never takes it, and it can be explored again after it is
-  cleared. Its chance, damage, XP, gold, loot and reputation work as for a quest.
+  never on the board, never expires, only a party on Explore takes it by itself, and it can be
+  explored again after it is cleared. Its chance, damage, XP, gold, loot and reputation work as for a quest.
 - A party home from a floor explores 20% of it and brings 3 of its material on a success, 5% and 1
   on a failure, up to 100%. The first time a floor reaches 100% it pays its clear bonus, once.
+- A party on Explore is ready on Auto's rule; it then takes, of the open floors its rank allows,
+  the deepest below 100% with no party on it, else the deepest with no party on it, else waits and
+  tries again whenever it is ready again or a floor frees or opens. Its send's seed comes from
+  saved state (party, floor, send time); everything a return brings applies as for a send by hand.
 - Materials are counted apart from the stash and never fill it.
 - Elite expeditions open from guild rank C: one every 720 s (stand-in) on a floor drawn from saved
   state, for 240 s, unless a party is sent; marked Deadly. They pay more, bring 3 of the floor's
   material on a success and never explore. On a failure, every member it brings to 0 health dies:
   gone for good, worn gear back to the stash where it fits, named in Needs you until seen. Nothing
   else ever kills: every other quest leaves at least 1 health.
-- Each party has an Elite switch, off by default: with it and Auto on, Auto may take an open elite
+- Each party on Quests shows an Elite switch, off by default: with it on, Auto may take an open elite
   by its usual rule. The averaged part of a long absence never takes one.
 
 ## Town
@@ -159,7 +165,11 @@ it merges. Screens and wording live in the code.
   one can be tried again; a success marks it done for good.
 - Only a whole party goes out, never part of one or a mix; how many are out is limited only by
   ready parties. A party takes quests at most one rank above its own rank.
-- Auto (per party, once unlocked, off by default, saved, with Safe or Bold): a party with Auto on is ready the
+- Each party has an order, saved: Rest (the default), Quests (once Auto is unlocked, with Safe or
+  Bold) or Explore (once the labyrinth is open and a Map room is finished). The party row shows the
+  orders unlocked as a segmented control, hidden when none is; Safe|Bold and Elite show only under
+  Quests. A save from before orders maps Auto on to Quests, keeping its mode and Elite, and Auto off
+  to Rest. A party on Quests (Auto) is ready the
   moment every member is home, at full health, not injured and not training.
   It then takes the board quest its rank allows with the most gold among those whose shown chance's
   low end is at least 70% (Safe) or 40% (Bold); ties go to the higher low end, then board order;
