@@ -455,11 +455,6 @@ func can_go(adventurer: String, now: int) -> bool:
 	return quest_of(adventurer).is_empty() and injury_left(adventurer, now) == 0 and not training.has(adventurer)
 
 
-## How many things wait for the player: each death not yet seen.
-func needs_you_count() -> int:
-	return unseen_fallen().size()
-
-
 ## Where in `fallen` each death the player has not seen yet is, oldest first.
 func unseen_fallen() -> PackedInt32Array:
 	var unseen := PackedInt32Array()

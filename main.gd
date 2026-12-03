@@ -10,8 +10,8 @@ const RAIL_WIDTH_PX: float = 200.0
 const SIDE_MARGIN_PX: float = 44.0
 ## In landscape, the space between the screens and the window's top and bottom.
 const END_MARGIN_PX: float = 32.0
-## In landscape, the Desk, the Armory, the Outfit preview, the swap pick, the Market and the
-## Storeroom are a centred column at most this wide.
+## In landscape, the Desk, the Armory, the Outfit preview, the swap pick, the Market, the
+## Storeroom and the Ledger are a centred column at most this wide.
 const COLUMN_WIDTH_PX: float = 1100.0
 ## In landscape, the share of the body's width the quest board or the labyrinth takes; the party
 ## picker has the rest.
@@ -48,6 +48,8 @@ var _walk_ins: WalkIns
 var _goals: Goals
 var _market: Market
 var _storeroom: Storeroom
+## The guild as the player last saw it on the Desk, which its "Since you last looked" compares with.
+var _snapshot: Snapshot
 ## The slot the Give it a job screen is open for.
 var _chosen_slot: String = ""
 ## What the confirmation sheet asks about: the damaged slot to restore, Hall.EXTENSION, UPGRADE,
@@ -94,6 +96,7 @@ var _portrait_places: Dictionary[Control, Array] = {}
 @onready var _hall_view: HallView = $Body/HallView
 @onready var _market_screen: MarketScreen = $Body/Market
 @onready var _storeroom_screen: StoreroomScreen = $Body/Storeroom
+@onready var _ledger: Ledger = $Body/Ledger
 @onready var _board: QuestBoard = $Body/QuestBoard
 @onready var _tab_bar: PanelContainer = $TabBar
 @onready var _tabs: BoxContainer = $TabBar/Tabs
@@ -148,7 +151,9 @@ func _ready() -> void:
 		_checkpoint(now)
 		_storeroom.keep_upgrades = on
 		_checkpoint(now))
-	_hall_view.goals_card.claim_pressed.connect(_on_claim_pressed)
+	_hall_view.ledger_pressed.connect(_open_ledger)
+	_ledger.back_pressed.connect(_close_ledger)
+	_ledger.goals_card.claim_pressed.connect(_on_claim_pressed)
 	_hall_view.market_pressed.connect(_open_market)
 	_market_screen.back_pressed.connect(_close_market)
 	_market_screen.buy_pressed.connect(func(slot: int, item: String) -> void:
@@ -164,13 +169,21 @@ func _ready() -> void:
 	_convert_panel.convert_pressed.connect(_on_convert_pressed)
 	_convert_panel.back_pressed.connect(_close_convert)
 	_hall_tab.button_group.pressed.connect(_on_tab_pressed)
-	_desk.claim_pressed.connect(_on_claim_pressed)
-	_desk.promote_all_pressed.connect(_promote)
+	# A decision made on the Desk, and leaving it by a tab or by what a Needs you row opens, is
+	# looking: from then on it shows only what changes after, so a claim's gold is never news.
+	_desk.claim_pressed.connect(func(goal: String, from: Vector2) -> void:
+		_on_claim_pressed(goal, from)
+		_look())
+	_desk.promote_all_pressed.connect(func(adventurers: PackedStringArray) -> void:
+		_promote(adventurers)
+		_look())
 	_desk.adventurer_pressed.connect(_open_adventurer.bind(_desk))
 	_desk.reception_pressed.connect(_open_reception.bind(_desk))
 	_desk.fallen_seen.connect(func(index: int) -> void:
 		_dispatch.see_fallen(index)
-		_checkpoint(_now()))
+		_checkpoint(_now())
+		_look())
+	_desk.hidden.connect(_look)
 	_board.send_pressed.connect(_on_send_pressed)
 	_board.labyrinth_pressed.connect(_show_work.bind(true))
 	_labyrinth.board_pressed.connect(_show_work.bind(false))
@@ -260,7 +273,7 @@ func _ready() -> void:
 	_test_speed.pressed.connect(_on_test_speed_pressed)
 	_start.continue_pressed.connect(_open_game)
 	_start.new_game_pressed.connect(_on_new_game)
-	for part: Control in [_tab_bar, _body, _desk, _board, _labyrinth, _roster, _adventurer, _armory, _outfit, _reception, _swap_pick, _convert_panel, _picker, _market_screen, _storeroom_screen]:
+	for part: Control in [_tab_bar, _body, _desk, _board, _labyrinth, _roster, _adventurer, _armory, _outfit, _reception, _swap_pick, _convert_panel, _picker, _market_screen, _storeroom_screen, _ledger]:
 		_portrait_places[part] = [
 			Vector4(part.anchor_left, part.anchor_top, part.anchor_right, part.anchor_bottom),
 			Vector4(part.offset_left, part.offset_top, part.offset_right, part.offset_bottom),
@@ -292,6 +305,7 @@ func _open_game() -> void:
 	_goals = Goals.load_or_start(save_path)
 	_market = Market.load_or_start(save_path)
 	_storeroom = Storeroom.load_or_start(save_path)
+	_snapshot = Snapshot.load_or_take(save_path, _gold, _dispatch, now)
 	# What the Reception gives the guild depends on the hall the save holds; the stash's size
 	# follows the hall at each checkpoint.
 	_quest_board.reception_slots = _hall.reception("board_slots")
@@ -328,6 +342,7 @@ func _arrive() -> void:
 func _leave() -> void:
 	if _tick.is_stopped():
 		return
+	_look()
 	_checkpoint(_now())
 	_clock.leave(Time.get_unix_time_from_system())
 	_tick.stop()
@@ -366,17 +381,21 @@ func _checkpoint(now: int) -> void:
 	_goals.write(file)
 	_market.write(file)
 	_storeroom.write(file)
+	_snapshot.write(file)
 	if file.save(save_path) != OK:
 		push_error("Could not save to " + save_path)
 	_gold_label.text = str(_gold.amount)
 	_rail_gold_label.text = _gold_label.text
 	_parties_label.text = str(_dispatch.outings.size())
+	_desk.show_since(_snapshot.lines(_gold, _dispatch), now - _snapshot.at)
 	var needs_you := _desk.show_desk(_goals, _dispatch, _hall, now)
 	_needs_you_badge.text = str(needs_you)
 	_needs_you_badge.visible = needs_you > 0
 	_walk_in_badge.visible = not _walk_ins.walk_in.is_empty()
 	_hall_view.show_state(_hall, _dispatch, _quest_board.filled(), now)
-	_hall_view.goals_card.show_goals(_goals, _dispatch, _hall, _dispatch.story_done, now)
+	_hall_view.show_goal_strip(_goals, _dispatch, _hall, now)
+	if _ledger.visible:
+		_ledger.show_ledger(_goals, _dispatch, _hall, now)
 	_hall_view.show_market_button(_goals.is_unlocked(Market.UNLOCK))
 	if _market_screen.visible:
 		_market_screen.show_market(_market, _dispatch.adventurers.gear, _dispatch.labyrinth, _dispatch.outings.size(), now)
@@ -608,6 +627,24 @@ func _open_market() -> void:
 func _close_market() -> void:
 	_market_screen.hide()
 	_hall_view.show()
+
+
+func _open_ledger() -> void:
+	_ledger.show_ledger(_goals, _dispatch, _hall, _now())
+	_hall_view.hide()
+	_ledger.show()
+
+
+func _close_ledger() -> void:
+	_ledger.hide()
+	_hall_view.show()
+
+
+# Takes the guild as it is now as what the player last saw, so the Desk's "Since you last looked"
+# shows only what changes after; the next checkpoint saves it.
+func _look() -> void:
+	_snapshot = Snapshot.of(_gold, _dispatch, _now())
+	_desk.show_since(PackedStringArray(), 0)
 
 
 func _on_send_pressed(quest: String) -> void:
@@ -891,6 +928,7 @@ func _on_tab_pressed(tab: BaseButton) -> void:
 	_hall_view.visible = tab == _hall_tab
 	_market_screen.hide()
 	_storeroom_screen.hide()
+	_ledger.hide()
 	_roster.hide()
 	_adventurer.hide()
 	_armory.hide()
@@ -939,6 +977,7 @@ func _lay_out() -> void:
 	_labyrinth.set_landscape(landscape)
 	_market_screen.set_landscape(landscape)
 	_storeroom_screen.set_landscape(landscape)
+	_ledger.set_landscape(landscape)
 	if not landscape:
 		for part: Control in _portrait_places:
 			_place(part, _portrait_places[part][0], _portrait_places[part][1])
@@ -952,7 +991,7 @@ func _lay_out() -> void:
 		_place(_reception, full, Vector4.ZERO)
 		# Where the Adventurer screen keeps its left column.
 		_place(_roster, Vector4(0, 0, Adventurer.SIDE_SHARE, 1), Vector4(0, 0, -Adventurer.SIDE_GAP_PX / 2, 0))
-		for column: Control in [_desk, _armory, _outfit, _swap_pick, _convert_panel, _market_screen, _storeroom_screen]:
+		for column: Control in [_desk, _armory, _outfit, _swap_pick, _convert_panel, _market_screen, _storeroom_screen, _ledger]:
 			_place(column, Vector4(0.5, 0, 0.5, 1), Vector4(-COLUMN_WIDTH_PX / 2, 0, COLUMN_WIDTH_PX / 2, 0))
 		_place(_picker, Vector4(BOARD_SHARE, 0, 1, 1), Vector4(SIDE_MARGIN_PX / 2, 0, 0, 0))
 	_show_with_picker(_picker_from, _picker_from.visible or _picker.visible)

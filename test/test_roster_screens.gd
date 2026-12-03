@@ -319,7 +319,7 @@ func _button_texts(node: Node) -> Array[String]:
 	return texts
 
 
-func test_needs_you_never_shows_loot_or_level_ups_and_shows_a_death_as_its_only_kind_of_row() -> void:
+func test_needs_you_never_shows_loot_or_level_ups_and_shows_a_death_not_yet_seen_as_a_row() -> void:
 	var desk := _screen("res://screens/desk.tscn") as Desk
 	var goals := Goals.new()
 	var hall := Hall.new(1_000)

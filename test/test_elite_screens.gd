@@ -368,7 +368,7 @@ func test_a_party_home_from_a_failed_elite_adds_a_fell_row_per_death_counted_on_
 	var saved := Dispatch.load_or_start(SAVE_PATH, _now())
 	assert_eq(saved.fallen.size(), 2)
 	assert_eq(saved.unseen_fallen(), PackedInt32Array([1]))
-	assert_eq(saved.needs_you_count(), 1)
+	assert_eq(saved.unseen_fallen().size(), 1)
 	_tap(_middle_of(rows.get_child(1) as Control))
 	await wait_process_frames(2)
 	assert_eq(_needs_you_rows(), [claim])
@@ -377,7 +377,7 @@ func test_a_party_home_from_a_failed_elite_adds_a_fell_row_per_death_counted_on_
 	var loaded := Dispatch.load_or_start(SAVE_PATH, _now())
 	assert_eq(loaded.fallen.size(), 2)
 	assert_eq(loaded.unseen_fallen(), PackedInt32Array())
-	assert_eq(loaded.needs_you_count(), 0)
+	assert_eq(loaded.unseen_fallen().size(), 0)
 
 
 # Turns the window wider than tall when `landscape`, else taller than wide.

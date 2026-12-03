@@ -55,6 +55,24 @@ theme_type_variation = &"Numbers"
 text = "0"
 vertical_alignment = 1
 
+[node name="Since" type="PanelContainer" parent="Scroll/Box"]
+visible = false
+layout_mode = 2
+theme_type_variation = &"CardTight"
+
+[node name="Box" type="VBoxContainer" parent="Scroll/Box/Since"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Title" type="Label" parent="Scroll/Box/Since/Box"]
+layout_mode = 2
+theme_type_variation = &"RowTitle"
+text = "Since you last looked · 0:00"
+
+[node name="Lines" type="VBoxContainer" parent="Scroll/Box/Since/Box"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
 [node name="NeedsYouHeader" type="HBoxContainer" parent="Scroll/Box"]
 visible = false
 layout_mode = 2

@@ -19,6 +19,8 @@ signal storeroom_pressed(slot: String)
 signal reception_pressed
 ## The player tapped the Market, to visit it.
 signal market_pressed
+## The player tapped the goal strip, to open the Ledger.
+signal ledger_pressed
 
 ## How a room is drawn on the plan. UNBUILT is a room the hall doesn't have yet: not drawn at all.
 enum Look { IN_USE, EMPTY, DAMAGED, RESTORING, CONVERTING, UNBUILT }
@@ -336,6 +338,8 @@ const ICON_COLORS: Dictionary[String, Color] = {
 }
 ## How many screen pixels an icon's pixel takes; a whole number keeps its pixels square and sharp.
 const ICON_SCALE: int = 6
+## The goal strip's progress bar.
+const STRIP_BAR_SIZE_PX: Vector2 = Vector2(160, 12)
 
 var _rooms: Dictionary[String, Room] = {}
 ## What the In progress rows show apart from their times, so the list is rebuilt only when that
@@ -358,9 +362,14 @@ var _split: bool = false
 var _rank: String = ""
 ## ICONS drawn once, by kind.
 var _icons: Dictionary[String, Texture2D] = {}
+## What the goal strip shows: its goal, that goal's [have, need], and whether any shown goal is done;
+## so it is rebuilt only when one of them changes. Empty while no goal is shown.
+var _strip_shown: Array = []
+## The goal strip's gold edge while a goal waits to be claimed, made once from the theme.
+var _gold_edge: StyleBoxFlat
 
-## Odile's goals: under the header in portrait, at the top of the In progress column in landscape.
-@onready var goals_card: GoalsCard = $Scroll/Box/Top/Goals
+## The goal strip: under the header in portrait, at the top of the In progress column in landscape.
+@onready var _goal_strip: Container = $Scroll/Box/Top/GoalStrip
 @onready var _summary: Label = $Scroll/Box/Top/Header/Summary
 @onready var _parties: Control = $Scroll/Box/Top/Header/Parties
 @onready var _parties_count: Label = $Scroll/Box/Top/Header/Parties/Count
@@ -419,6 +428,9 @@ func _ready() -> void:
 		_add_room(slot, FIRST_FLOOR[slot], _upstairs, FIRST_DOORS)
 	_add_landing()
 	_market.pressed.connect(market_pressed.emit)
+	# The gold the Story tag uses, on CardTight's edge.
+	_gold_edge = (get_theme_stylebox(&"panel", &"CardTight") as StyleBoxFlat).duplicate()
+	_gold_edge.border_color = get_theme_color(&"font_color", &"GoldText")
 	# The floor buttons are a group, so pressing Ground untoggles 1F.
 	_first_button.toggled.connect(_on_first_toggled)
 	var dot := Panel.new()
@@ -436,17 +448,17 @@ func _ready() -> void:
 		_legend.add_child(item)
 
 
-## Landscape puts the floor bar beside the header and the goals with In progress under them beside
-## the plan, shows how many parties are out in the header, and leaves out the legend; portrait
-## stacks them all, the goals under the header. In landscape the floor summary keeps to one line:
+## Landscape puts the floor bar beside the header and the goal strip with In progress under them
+## beside the plan, shows how many parties are out in the header, and leaves out the legend; portrait
+## stacks them all, the goal strip under the header. In landscape the floor summary keeps to one line:
 ## the title is smaller and the header takes the width the summary needs from the floor bar.
 func set_landscape(landscape: bool) -> void:
 	var top := $Scroll/Box/Top as BoxContainer
 	top.vertical = not landscape
 	($Scroll/Box/Columns as BoxContainer).vertical = not landscape
-	var goals_box: Control = $Scroll/Box/Columns/Right if landscape else top
-	goals_card.reparent(goals_box, false)
-	goals_box.move_child(goals_card, 0 if landscape else 1)
+	var strip_box: Control = $Scroll/Box/Columns/Right if landscape else top
+	_goal_strip.reparent(strip_box, false)
+	strip_box.move_child(_goal_strip, 0 if landscape else 1)
 	_parties.visible = landscape
 	_legend.visible = not landscape
 	($Scroll/Box/Top/Header/Title as Label).theme_type_variation = &"Heading" if landscape else &"Title"
@@ -456,6 +468,61 @@ func set_landscape(landscape: bool) -> void:
 ## Shows the Market button once the Market is open.
 func show_market_button(market_open: bool) -> void:
 	_market.visible = market_open
+
+
+## Shows the goal strip: the first goal `goals` shows at `now` (Goals.shown, story goals first) for
+## the guild of `dispatch` and `hall`, and while any shown goal is done, "Claim" and a gold edge.
+## Hidden while no goal is shown.
+func show_goal_strip(goals: Goals, dispatch: Dispatch, hall: Hall, now: int) -> void:
+	var ids := goals.shown(dispatch, hall, dispatch.story_done, now)
+	var shown := []
+	if not ids.is_empty():
+		var done := false
+		for id: String in ids:
+			done = done or goals.state(id, dispatch, hall, dispatch.story_done, now) == Goals.State.DONE
+		shown = [ids[0], goals.progress(ids[0], dispatch, hall, dispatch.story_done, now), done]
+	if shown == _strip_shown:
+		return
+	_strip_shown = shown
+	_goal_strip.visible = not shown.is_empty()
+	for part: Node in _goal_strip.get_children():
+		_goal_strip.remove_child(part)
+		part.queue_free()
+	if not shown.is_empty():
+		_goal_strip.add_child(_strip(shown[0], shown[1], shown[2]))
+
+
+# The goal strip's card for goal `id`: a Story tag for a story goal, its name, and its `have_need`
+# as "have / need", with a bar when it counts past 1; when `claim`, "Claim" at the right and a gold
+# edge. A tap anywhere on it opens the Ledger.
+func _strip(id: String, have_need: Vector2i, claim: bool) -> Control:
+	var goal: Dictionary = Goals.GOALS[id]
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override("separation", 22)
+	if goal["kind"] == Goals.STORY:
+		line.add_child(QuestBoard.story_tag(self))
+	line.add_child(QuestBoard.one_line(goal["name"], &"RowTitle"))
+	var count := _label("%d / %d" % [have_need.x, have_need.y], &"Meta")
+	count.autowrap_mode = TextServer.AUTOWRAP_OFF
+	count.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	line.add_child(count)
+	if have_need.y > 1:
+		var bar := _bar(&"GoldBar")
+		bar.custom_minimum_size = STRIP_BAR_SIZE_PX
+		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		bar.max_value = have_need.y
+		bar.value = have_need.x
+		line.add_child(bar)
+	var card := PanelContainer.new()
+	card.theme_type_variation = &"CardTight"
+	if claim:
+		var claim_label := _label("Claim", &"GoldText")
+		claim_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+		claim_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		line.add_child(claim_label)
+		card.add_theme_stylebox_override(&"panel", _gold_edge)
+	card.add_child(line)
+	return QuestBoard.tap_row(card, ledger_pressed.emit)
 
 
 ## Shows the hall, who is home, and what is under way at `now`; `quests_on_board` is how many

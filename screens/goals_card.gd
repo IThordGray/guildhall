@@ -1,14 +1,14 @@
 class_name GoalsCard
 extends VBoxContainer
 
-## The goals Odile has open for the guild, on the Hall: each with its progress, its reward or what it
-## unlocks, and her line; a done one with Claim. Hidden while no goal is open or done.
+## The goals Odile has open for the guild, in the Ledger: each with its progress, its reward or what
+## it unlocks, and her line; a done one with Claim. Hidden while no goal is open or done.
 
 ## The player asked to claim the done goal `goal`, from its Claim button centred at `from` on screen.
 signal claim_pressed(goal: String, from: Vector2)
 
 ## What the player sees a goal's unlock called, by Goals' "unlocks".
-const UNLOCK_NAMES: Dictionary[String, String] = {Goals.AUTO: "Auto", "sealed_gate": "The sealed gate", Labyrinth.UNLOCK: "Labyrinth", "cooks_debt": "The cook's debt", "kitchen": "Kitchen", "lost_survey": "The lost survey", Market.UNLOCK: "The town"}
+const UNLOCK_NAMES: Dictionary[String, String] = {Goals.AUTO: "Auto", "sealed_gate": "The sealed gate", Labyrinth.UNLOCK: "Labyrinth", "cooks_debt": "The cook's debt", "kitchen": "Kitchen", "lost_survey": "The lost survey", Market.UNLOCK: "The Market"}
 const BAR_SIZE_PX: Vector2 = Vector2(332, 12)
 ## How far Odile's lines lean, as a share of their height.
 const ITALIC_SLANT: float = 0.2
@@ -35,6 +35,15 @@ func _ready() -> void:
 	_italic.variation_transform = Transform2D(Vector2(1.0, ITALIC_SLANT), Vector2(0.0, 1.0), Vector2.ZERO)
 
 
+## What claiming goal `id` pays: its gold, and its reputation when it gives any, such as "30g · +3 rep".
+static func reward(id: String) -> String:
+	var goal: Dictionary = Goals.GOALS[id]
+	var paid := "%dg" % goal["gold"]
+	if goal.get("reputation", 0) > 0:
+		paid += " · +%d rep" % goal["reputation"]
+	return paid
+
+
 ## Shows the goals `goals` has open or done at `now` (Goals.shown), for the guild of `dispatch` and
 ## `hall` that has finished the story quests in `story_done`.
 func show_goals(goals: Goals, dispatch: Dispatch, hall: Hall, story_done: PackedStringArray, now: int) -> void:
@@ -58,9 +67,7 @@ func show_goals(goals: Goals, dispatch: Dispatch, hall: Hall, story_done: Packed
 func _row(id: String, state: Goals.State, have_need: Vector2i) -> PanelContainer:
 	var goal: Dictionary = Goals.GOALS[id]
 	var done := state == Goals.State.DONE
-	var reward := "%dg" % goal["gold"]
-	if goal.get("reputation", 0) > 0:
-		reward += " · +%d rep" % goal["reputation"]
+	var paid := reward(id)
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 22)
 	if goal["kind"] == Goals.STORY:
@@ -81,13 +88,13 @@ func _row(id: String, state: Goals.State, have_need: Vector2i) -> PanelContainer
 		unlocks.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		top.add_child(unlocks)
 	elif not done:
-		top.add_child(_label(reward, &"GoldText"))
+		top.add_child(_label(paid, &"GoldText"))
 	var lines := VBoxContainer.new()
 	lines.add_theme_constant_override("separation", 10)
 	lines.add_child(top)
 	if done:
 		var claim := Button.new()
-		claim.text = "Claim +" + reward
+		claim.text = "Claim +" + paid
 		claim.theme_type_variation = &"GoldButton"
 		claim.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		claim.pressed.connect(func() -> void: claim_pressed.emit(id, claim.get_global_rect().get_center()))

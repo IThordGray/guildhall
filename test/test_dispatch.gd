@@ -1034,7 +1034,7 @@ func test_a_save_from_before_debriefs_loads_with_none_and_nothing_lost() -> void
 	var gold := Gold.load_or_start(SAVE_PATH)
 	var dispatch := Dispatch.load_or_start(SAVE_PATH, 1_050)
 	dispatch.gold = gold
-	assert_eq(dispatch.needs_you_count(), 0)
+	assert_eq(dispatch.unseen_fallen().size(), 0)
 	assert_eq(gold.amount, 640)
 	assert_eq(dispatch.seconds_left(dispatch.outings[0], 1_050), 1)
 	assert_eq(dispatch.injury_left("tobin", 1_050), 150)
@@ -2002,7 +2002,12 @@ func test_a_lucky_break_decided_at_send_lifts_a_weak_challenge_to_50_and_is_reco
 	for roll_seed: int in [lucky_seed, plain_seed]:
 		var lucky := roll_seed == lucky_seed
 		var dispatch := Dispatch.new(1_000)
-		assert_true(dispatch.send("rats", Fixtures.party(dispatch, ["tobin"]), roll_seed, 1_000))
+		var party := Fixtures.party(dispatch, ["tobin"])
+		# Party names are drawn at random and may be "The Lucky …": fixed names keep the check below
+		# on what the save records of the send.
+		for each: Dictionary in dispatch.adventurers.parties.parties:
+			each["name"] = "The Iron Band"
+		assert_true(dispatch.send("rats", party, roll_seed, 1_000))
 		assert_eq(dispatch.outings[0]["chance"], 50 if lucky else 46)
 		# Neither the party out nor what its return leaves says whether a lucky break came.
 		for at: int in [1_000, 1_010]:
@@ -2252,7 +2257,7 @@ func test_loot_to_a_full_stash_never_waits_nor_stops_its_party_going_out_trainin
 		pass
 	dispatch.checkpoint(1_020)
 	assert_eq(dispatch.sold_items, 1)
-	assert_eq(dispatch.needs_you_count(), 0)
+	assert_eq(dispatch.unseen_fallen().size(), 0)
 	assert_eq(_statuses(dispatch, 1_020), ["Resting", "Resting", "Resting", "Resting"])
 	assert_true(dispatch.can_go("bram", 1_020))
 	assert_eq(dispatch.training_refusal("ilse", 1, 1_020), "")
@@ -2301,7 +2306,7 @@ func test_loot_waiting_in_an_old_save_is_stowed_oldest_first_as_far_as_it_fits_t
 	# Nobody is held back by it, and Needs you has nothing.
 	assert_eq(_statuses(dispatch, 1_000), ["Resting", "Resting", "Resting", "Resting"])
 	assert_true(dispatch.can_go("ilse", 1_000))
-	assert_eq(dispatch.needs_you_count(), 0)
+	assert_eq(dispatch.unseen_fallen().size(), 0)
 	dispatch.checkpoint(1_000)
 	# The night cloak, oldest, takes the last place. The Standard sash is then the worst and is sold
 	# for 3; the Legendary chapel plate takes the place of the first Fine item, sold for 15.

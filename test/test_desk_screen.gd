@@ -249,7 +249,7 @@ func test_the_desk_tab_counts_the_needs_you_rows_of_every_kind_in_its_badge_and_
 	assert_eq(count.text, "2")
 
 
-func test_a_claim_row_claims_its_done_goal_from_the_desk_as_the_halls_goals_card_does_which_still_offers_it() -> void:
+func test_a_claim_row_claims_its_done_goal_from_the_desk_as_the_ledgers_goals_card_does_which_still_offers_it() -> void:
 	await _start()
 	var gold := _main.get("_gold") as Gold
 	var goals := _main.get("_goals") as Goals
@@ -257,9 +257,9 @@ func test_a_claim_row_claims_its_done_goal_from_the_desk_as_the_halls_goals_card
 	_tick()
 	await wait_process_frames(2)
 	assert_eq(_rows(), [["Claim: Send a party on a quest", "10g", "Claim"]])
-	# The Hall's Goals card offers the same claim.
-	var card := _node("Body/HallView").find_child("Goals", true, false)
-	await _tab("Hall")
+	# The Ledger's Goals card offers the same claim.
+	var card := _node("Body/Ledger").find_child("Goals", true, false)
+	await _open_ledger()
 	assert_has(_shown_texts(card), "Claim +10g")
 	await _tab("Desk")
 	var before := gold.amount
@@ -269,8 +269,15 @@ func test_a_claim_row_claims_its_done_goal_from_the_desk_as_the_halls_goals_card
 	assert_eq(_rows(), [])
 	assert_true(_desk().visible)
 	assert_false(_badge().visible)
-	await _tab("Hall")
+	await _open_ledger()
 	assert_does_not_have(_shown_texts(card), "Claim +10g")
+
+
+# The Hall tab, then the Ledger from a tap on the Hall's goal strip.
+func _open_ledger() -> void:
+	await _tab("Hall")
+	await _tap_on(_node("Body/HallView/Scroll/Box/Top/GoalStrip"))
+	assert_true(_node("Body/Ledger").visible)
 
 
 func test_the_promotion_row_opens_the_first_who_can_be_promoted_and_back_returns_to_the_desk() -> void:
@@ -413,3 +420,39 @@ func test_in_landscape_the_party_picker_docks_beside_the_board_and_beside_the_la
 	assert_false(labyrinth.visible)
 	assert_false(picker.has_quest())
 	assert_eq(prompt.text, "Pick a quest")
+
+
+func test_the_halls_goal_strip_opens_the_ledger_whose_back_returns_to_the_hall_and_a_tab_hides_it() -> void:
+	await _start()
+	var hall_view := _node("Body/HallView")
+	var ledger := _node("Body/Ledger")
+	await _open_ledger()
+	assert_false(hall_view.visible)
+	await _tap_on(ledger.get_node("Box/Back") as Control)
+	assert_false(ledger.visible)
+	assert_true(hall_view.visible)
+	await _open_ledger()
+	await _tab("Work")
+	assert_false(ledger.visible)
+	assert_true(_node("Body/QuestBoard").visible)
+	await _tab("Hall")
+	assert_false(ledger.visible)
+	assert_true(hall_view.visible)
+
+
+func test_claiming_in_the_ledger_pays_the_goal_and_its_gold_rises_from_claim_to_the_counter() -> void:
+	await _start()
+	var gold := _main.get("_gold") as Gold
+	_dispatch().tries["rats"] = 1
+	_tick()
+	await _open_ledger()
+	var card := _node("Body/Ledger").find_child("Goals", true, false)
+	var claim := card.find_children("*", "Button", true, false).filter(func(button: Node) -> bool: return (button as Button).text == "Claim +10g")[0] as Control
+	var before := gold.amount
+	await _tap_on(claim)
+	assert_eq(gold.amount, before + 10)
+	assert_eq((_main.get("_goals") as Goals).claimed, PackedStringArray(["first_quest"]))
+	var rising := _main.get_children().filter(func(part: Node) -> bool: return part is Label and (part as Label).text == "+10")
+	assert_eq(rising.size(), 1)
+	assert_does_not_have(_shown_texts(card), "Claim +10g")
+	assert_has(_shown_texts(card), "Restore a room")

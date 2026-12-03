@@ -71,8 +71,8 @@ func _show_segments(key: String, second: bool) -> void:
 
 
 # A rule's row: its `title` over `caption`, and, unless `choices` is empty, two segments in a bar
-# like the Hall | Town switch, kept under `key`. Choosing the second calls `chosen` with true, the
-# first with false.
+# like the Board | Labyrinth switch, kept under `key`. Choosing the second calls `chosen` with true,
+# the first with false.
 func _rule_row(title: String, caption: String, key: String, choices: Array, chosen: Callable) -> Control:
 	var words := VBoxContainer.new()
 	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL

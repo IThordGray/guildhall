@@ -1,4 +1,4 @@
-[gd_scene load_steps=24 format=3]
+[gd_scene load_steps=25 format=3]
 
 [ext_resource type="Script" path="res://main.gd" id="1_main"]
 [ext_resource type="PackedScene" path="res://screens/quest_board.tscn" id="2_board"]
@@ -22,6 +22,7 @@
 [ext_resource type="PackedScene" path="res://screens/storeroom.tscn" id="24_storeroom"]
 [ext_resource type="PackedScene" path="res://screens/outfit.tscn" id="25_outfit"]
 [ext_resource type="PackedScene" path="res://screens/desk.tscn" id="26_desk"]
+[ext_resource type="PackedScene" path="res://screens/ledger.tscn" id="27_ledger"]
 
 [sub_resource type="ButtonGroup" id="ButtonGroup_tabs"]
 
@@ -111,6 +112,11 @@ layout_mode = 1
 offset_bottom = -24.0
 
 [node name="Storeroom" parent="Body" instance=ExtResource("24_storeroom")]
+visible = false
+layout_mode = 1
+offset_bottom = -24.0
+
+[node name="Ledger" parent="Body" instance=ExtResource("27_ledger")]
 visible = false
 layout_mode = 1
 offset_bottom = -24.0

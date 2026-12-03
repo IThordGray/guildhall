@@ -51,7 +51,7 @@ func test_with_rank_up_to_e_claimed_the_town_is_unlocked_for_new_claims_and_old_
 	assert_true(goals.claim("rank_e", dispatch, hall, dispatch.story_done, 1_000))
 	assert_true(goals.is_unlocked(Market.UNLOCK))
 	assert_true(goals.is_unlocked("cooks_debt"))
-	assert_eq(GoalsCard.UNLOCK_NAMES[Market.UNLOCK], "The town")
+	assert_eq(GoalsCard.UNLOCK_NAMES[Market.UNLOCK], "The Market")
 	# A save that claimed it before it opened the town gets the town on load.
 	var file := ConfigFile.new()
 	file.set_value("goals", "claimed", PackedStringArray(CHAPTER_1 + ["rank_e"]))

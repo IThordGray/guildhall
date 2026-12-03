@@ -1,7 +1,6 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://screens/hall_view.gd" id="1_hall"]
-[ext_resource type="PackedScene" path="res://screens/goals_card.tscn" id="2_goals"]
 
 [sub_resource type="ButtonGroup" id="ButtonGroup_floors"]
 
@@ -82,7 +81,8 @@ size_flags_vertical = 4
 theme_type_variation = &"OutlineButton"
 text = "Market"
 
-[node name="Goals" parent="Scroll/Box/Top" instance=ExtResource("2_goals")]
+[node name="GoalStrip" type="VBoxContainer" parent="Scroll/Box/Top"]
+visible = false
 layout_mode = 2
 
 [node name="Floors" type="PanelContainer" parent="Scroll/Box/Top"]

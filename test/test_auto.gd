@@ -551,7 +551,7 @@ func test_loot_from_the_averages_fills_the_stash_then_sells_the_worst_and_never_
 	# What was sold went into gold, and selling is not gold earned.
 	assert_eq(_dispatch.gold.amount - _dispatch.gold.earned, _dispatch.sold_gold)
 	assert_gt(_dispatch.sold_gold, 3 * 50 - 1)
-	assert_eq(_dispatch.needs_you_count(), 0)
+	assert_eq(_dispatch.unseen_fallen().size(), 0)
 	assert_true(not _out(_second).is_empty() or Auto.seconds_to_ready(_dispatch, _second, end) >= 0)
 
 

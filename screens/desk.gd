@@ -1,9 +1,10 @@
 class_name Desk
 extends Control
 
-## Where the game opens: what waits on a decision from the player, in Needs you. Done goals to claim,
-## who can be promoted, a rank-up the guild is ready for, and deaths not yet seen; each row makes its
-## decision or opens where it is made. With nothing to decide, one line says so.
+## Where the game opens: what changed since the player last looked, then what waits on a decision
+## from them, in Needs you. Done goals to claim, who can be promoted, a rank-up the guild is ready
+## for, and deaths not yet seen; each row makes its decision or opens where it is made. With nothing
+## to decide, one line says so.
 
 ## The player asked to claim the done goal `goal`, from its row's Claim centred at `from` on screen.
 signal claim_pressed(goal: String, from: Vector2)
@@ -16,15 +17,17 @@ signal reception_pressed
 ## The player saw the death at `index` in Dispatch.fallen.
 signal fallen_seen(index: int)
 
-## The space between a row's picture, its words and its action.
-const ROW_GAP_PX: int = 28
-
 ## What the rows were built from: the goals to claim, who can be promoted, whether the guild can rank
 ## up, and the deaths not yet seen; so the rows are rebuilt only when one of them changes.
 var _shown: Array = []
+## The lines "Since you last looked" shows, so they are rebuilt only when they change.
+var _since_shown: PackedStringArray = PackedStringArray()
 
 @onready var _parties: Control = $Scroll/Box/Header/Parties
 @onready var _parties_count: Label = $Scroll/Box/Header/Parties/Count
+@onready var _since: Control = $Scroll/Box/Since
+@onready var _since_title: Label = $Scroll/Box/Since/Box/Title
+@onready var _since_lines: VBoxContainer = $Scroll/Box/Since/Box/Lines
 @onready var _needs_you_header: Control = $Scroll/Box/NeedsYouHeader
 @onready var _needs_you_count: Label = $Scroll/Box/NeedsYouHeader/Count
 @onready var _needs_you: VBoxContainer = $Scroll/Box/NeedsYou
@@ -39,6 +42,21 @@ func _ready() -> void:
 ## Landscape shows how many parties are out beside the title.
 func set_landscape(landscape: bool) -> void:
 	_parties.visible = landscape
+
+
+## Shows "Since you last looked", `seconds` after the snapshot it compares with: `lines`, what changed
+## since (Snapshot.lines), a line each; hidden when nothing did.
+func show_since(lines: PackedStringArray, seconds: int) -> void:
+	_since_title.text = "Since you last looked · " + Duration.long_label(seconds)
+	if lines == _since_shown:
+		return
+	_since_shown = lines
+	_since.visible = not lines.is_empty()
+	for line: Node in _since_lines.get_children():
+		_since_lines.remove_child(line)
+		line.queue_free()
+	for line: String in lines:
+		_since_lines.add_child(QuestBoard.one_line(line, &"Secondary"))
 
 
 ## Shows what needs a decision at `now` from the guild of `goals`, `dispatch` and `hall`: a row per
@@ -81,9 +99,7 @@ func show_desk(goals: Goals, dispatch: Dispatch, hall: Hall, now: int) -> int:
 # The row of the done goal `goal`, its reward and what it unlocks, with Claim, which claims it.
 func _claim_row(goal: String) -> Control:
 	var info: Dictionary = Goals.GOALS[goal]
-	var reward := "%dg" % info["gold"]
-	if info.get("reputation", 0) > 0:
-		reward += " · +%d rep" % info["reputation"]
+	var reward := GoalsCard.reward(goal)
 	var unlocks := PackedStringArray()
 	for unlock: String in info["unlocks"]:
 		unlocks.append(GoalsCard.UNLOCK_NAMES[unlock])
@@ -141,7 +157,7 @@ static func _row(picture: Control, title: String, look: StringName, sub: String,
 	words.add_child(QuestBoard.one_line(title, look))
 	words.add_child(QuestBoard.one_line(sub, &"Caption"))
 	var line := HBoxContainer.new()
-	line.add_theme_constant_override("separation", ROW_GAP_PX)
+	line.add_theme_constant_override("separation", QuestBoard.ROW_GAP_PX)
 	if picture != null:
 		line.add_child(picture)
 	line.add_child(words)
