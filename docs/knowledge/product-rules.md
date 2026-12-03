@@ -205,6 +205,18 @@ it merges. Screens and wording live in the code.
   belt, weapon, off-hand, back, neck); the rest goes to the stash once, at the first check, where a
   full stash sells the worst and counts it. Candidates and the waiting walk-in keep the best for
   each slot and drop the rest.
+- Each adventurer is outfitted toward their own title (the default, its stats fixed when an outfit
+  starts) or any pair or stat title, and any slot can be pinned; both are saved. Outfit (Armory,
+  shown only when it would change something): everyone who can change gear now, in roster order,
+  each unpinned slot in slot order, wears the stash item with the highest score if it beats what
+  they wear (empty scores 0, a tie to the earlier stash item), repeated until nothing changes; what
+  is replaced goes to the stash for others. Score = 2 × the item's bonus in the title's stats + 1 ×
+  its others. Nobody ends with a lower score in any slot. A full-screen preview lists who changes,
+  their target, old → new per slot and the stat gains; applying it is the confirmation and counts
+  one outfit by hand.
+- Outfit on return shows after 10 outfits by hand, off by default and saved: each party coming home
+  is outfitted the same way at its return, in time order, and each Auto party at the end of the
+  averaged part of a long absence, in party order.
 - The picker shows the chance as a range: ±10 around what the known challenges give, an unknown
   challenge counted as an even match and a lucky break left out. Until every challenge is known the
   real chance may lie outside it.

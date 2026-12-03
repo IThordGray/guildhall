@@ -22,7 +22,7 @@ the browser, then ends deployed. Later milestones get a `/to-spec` when they sta
   usually to a room they already build (Auto after 10 sends by hand is the pattern). The player
   works on buildings, rules and orders, not on adventurers one by one.
 - **Now:** the delegation batch. Done: loot never blocks and level-ups apply themselves ·
-  Storeroom rules · 4 gear slots. Next, when the human asks: Outfit · party orders with Explore · a
+  Storeroom rules · 4 gear slots · Outfit. Next: party orders with Explore · a
   Market button on the Hall (no Town view until a second place) · the Desk, goal strip and tabs
   Desk | Hall | Work | People. Plan: `.shipyard/work/delegation/spec.md`.
 - **Later, not planned yet:** rank C's wing and tier 4, floors 4–6, the Notice board, renting rooms.
