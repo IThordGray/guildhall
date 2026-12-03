@@ -235,9 +235,9 @@ it merges. Screens and wording live in the code.
   they wear (empty scores 0, a tie to the earlier stash item), repeated until nothing changes; what
   is replaced goes to the stash for others. Score = 2 × the item's bonus in the title's stats + 1 ×
   its others. Nobody ends with a lower score in any slot. A full-screen preview lists who changes,
-  their target, old → new per slot and the stat gains; applying it is the confirmation and counts
-  one outfit by hand.
-- Outfit on return shows after 10 outfits by hand, off by default and saved: each party coming home
+  their target, old → new per slot and the stat gains; applying it is the confirmation.
+- Outfit on return comes with the Storeroom's tier 2 (shown once that upgrade has finished; until
+  then the Armory says so; a save with it already on keeps it), off by default and saved: each party coming home
   is outfitted the same way at its return, in time order, and each Auto party at the end of the
   averaged part of a long absence, in party order.
 - The picker shows the chance as a range: ±10 around what the known challenges give, an unknown
