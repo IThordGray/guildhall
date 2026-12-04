@@ -71,8 +71,8 @@ func test_each_challenge_sums_its_weighted_stats_over_the_party_gear_included() 
 	}
 	for challenge: String in ALL_CHALLENGES:
 		assert_eq(Challenges.party_total(challenge, ["ilse"], adventurers), expected[challenge], challenge)
-	# Over a party: Bram's Strength 6 + 1 and Defence 7 + 2, and Tobin's 3 and 3.
-	assert_eq(Challenges.party_total("Brute force", ["bram", "tobin"], adventurers), 2 * 7 + 9 + 2 * 3 + 3)
+	# Over a party: Bram's Strength 8 and Defence 7 with his gear, and Tobin's 3 and 3.
+	assert_eq(Challenges.party_total("Brute force", ["bram", "tobin"], adventurers), 2 * 8 + 7 + 2 * 3 + 3)
 	# Without his sword, Bram brings 2 less.
 	adventurers.gear.stash_cap = 6
 	assert_true(adventurers.gear.take_off("bram", "weapon"))

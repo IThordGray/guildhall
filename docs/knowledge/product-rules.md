@@ -232,7 +232,11 @@ it merges. Screens and wording live in the code.
 - Spirit and Luck help the whole party: Spirit cuts everyone's damage; Luck brings more and better
   loot, softens a failure and may give a lucky break (the weakest challenge counts as just met),
   all fixed at send. What Luck does is never explained on screen, and a lucky break is never shown.
-- Every recruit arrives wearing at least a weapon.
+- Every recruit arrives wearing at least their Potential's own Standard weapon. Each starter's
+  gear makes them the class of their Potential (Bram Fighter, Tobin Rogue, Ilse Mage, Maren Cleric).
+- Every class has its own gear: a Standard item in each slot with its stat the largest bonus, Fine
+  items in at least two slots and a Legendary in at least one. Standard items add 1–2 in all, Fine
+  3, Legendary 6–7, in at most two stats.
 - Gear has four slots: Weapon, Armour, Off-hand, Charm. Head, clothes and armour items go in
   Armour; belt, back and neck items in Charm. Every item keeps its stats and its look (it is drawn
   on the figure where it always was). A save from before four slots keeps, in each slot, the worn

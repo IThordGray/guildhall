@@ -24,7 +24,7 @@ const LOOT_PERCENT: Dictionary[String, int] = {"F": 25, "E": 50, "D": 75, "C": 9
 const MOST_LUCK_LOOT_POINTS: int = 25
 const LUCK_PER_LEGENDARY_POINT: int = 5
 ## Every item, by the id the save and its icon use, adding stats where its kind leans: a Standard
-## item +1–2 in all, a Fine one +2–4, a Legendary one +4–7 (stand-ins). "slot" is the key of SLOTS it
+## item +1–2 in all, a Fine one +3, a Legendary one +6–7 (stand-ins). "slot" is the key of SLOTS it
 ## goes in; "layer", of OLD_SLOTS, where on the figure it is drawn.
 const ITEMS: Dictionary[String, Dictionary] = {
 	"iron_cap": {"name": "Iron cap", "slot": "armour", "layer": "head", "quality": "Standard", "bonus": {"defence": 1}},
