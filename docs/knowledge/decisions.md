@@ -24,6 +24,8 @@ the browser, then ends deployed. Later milestones get a `/to-spec` when they sta
 - **Now:** the delegation batch is built (loot never blocks, Storeroom rules, 4 gear slots, Outfit,
   party orders with Explore, a Market button, the Desk with Since you last looked and Needs you, the
   goal strip and Ledger) and waits for the human to play it. Plan: `.shipyard/work/delegation/spec.md`.
+- **Working point, not planned yet:** guild rank pacing. Gold piles up fast enough that a player
+  can rank up to D and straight on to C, skipping rank D's play. Look at income and rank-up costs.
 - **Later, not planned yet:** rank C's wing and tier 4, floors 4–6, the Notice board, renting rooms.
 - Single-player for good: no multiplayer is planned.
 - **Later, not planned yet:** battery use (a phone emptied in a day of play: frames drawn while
