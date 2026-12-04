@@ -24,8 +24,8 @@ func _starters_gear() -> Gear:
 	return Adventurers.new(["bram", "ilse", "tobin", "maren"]).gear
 
 
-func test_there_are_33_items_each_in_one_of_four_slots_adding_stats_in_its_quality_band_with_an_icon() -> void:
-	assert_eq(Gear.ITEMS.size(), 33)
+func test_there_are_73_items_each_in_one_of_four_slots_adding_stats_in_its_quality_band_with_an_icon() -> void:
+	assert_eq(Gear.ITEMS.size(), 73)
 	assert_eq(Gear.SLOTS.keys(), SLOTS)
 	var slots_used := {}
 	for item: String in Gear.ITEMS:
@@ -50,6 +50,33 @@ func test_there_are_33_items_each_in_one_of_four_slots_adding_stats_in_its_quali
 			_:
 				fail_test("%s has no known quality" % item)
 	assert_eq(slots_used.size(), 4)
+
+
+func test_every_class_has_a_standard_item_in_each_slot_fine_ones_in_two_and_a_legendary_its_stat_their_largest_bonus() -> void:
+	for stat: String in Adventurers.CLASSES:
+		var found := {"Standard": {}, "Fine": {}, "Legendary": {}}
+		for item: String in Gear.ITEMS:
+			var bonus: Dictionary = Gear.ITEMS[item]["bonus"]
+			var largest := true
+			for other: String in bonus:
+				if other != stat and int(bonus[other]) >= int(bonus.get(stat, 0)):
+					largest = false
+			if bonus.has(stat) and largest:
+				found[Gear.ITEMS[item]["quality"]][Gear.ITEMS[item]["slot"]] = true
+		var class_name_shown: String = Adventurers.CLASSES[stat]
+		assert_eq(found["Standard"].size(), 4, class_name_shown)
+		assert_gte(found["Fine"].size(), 2, class_name_shown)
+		assert_gte(found["Legendary"].size(), 1, class_name_shown)
+	# Standard items add 1–2 in all, Fine 3 and Legendary 6–7, in at most 2 stats.
+	var totals := {"Standard": [1, 2], "Fine": [3, 3], "Legendary": [6, 7]}
+	for item: String in Gear.ITEMS:
+		var bonus: Dictionary = Gear.ITEMS[item]["bonus"]
+		var total := 0
+		for stat: String in bonus:
+			total += int(bonus[stat])
+		var band: Array = totals[Gear.ITEMS[item]["quality"]]
+		assert_between(total, int(band[0]), int(band[1]), item)
+		assert_lte(bonus.size(), 2, item)
 
 
 func test_goblin_chapel_moonweave_and_night_items_are_fine_or_legendary_and_plain_ones_standard() -> void:
@@ -95,7 +122,7 @@ func test_loot_is_standard_80_fine_18_and_legendary_2_percent_of_the_time_drawn_
 	assert_between(by_quality["Fine"] * 100.0 / total, 16.0, 20.0)
 	assert_between(by_quality["Legendary"] * 100.0 / total, 1.5, 2.5)
 	# Every item can drop, Legendary ones included.
-	assert_eq(items_seen.size(), 33)
+	assert_eq(items_seen.size(), 73)
 
 
 # `luck`'s quality odds as [Standard, Fine, Legendary], in whole percent.
@@ -161,36 +188,38 @@ func test_a_new_games_stash_holds_six_and_an_item_brought_to_a_full_stash_is_los
 
 func test_wearing_a_stash_item_swaps_it_in_and_puts_the_replaced_one_in_the_stash() -> void:
 	var gear := _starters_gear()
-	gear.stow("night_cloak")
+	gear.stow("goblin_shield")
 	gear.stow("goblin_slayer_blade")
 	gear.wear("bram", 1)
 	assert_eq(gear.worn["bram"]["weapon"], "goblin_slayer_blade")
-	assert_eq(gear.stash, PackedStringArray(["night_cloak", "short_sword"]))
-	assert_eq(gear.bonus("bram", "strength"), 4)
+	assert_eq(gear.stash, PackedStringArray(["goblin_shield", "short_sword"]))
+	# The blade's +4 and his vest's +1.
+	assert_eq(gear.bonus("bram", "strength"), 5)
 	# And back again: the blade returns to the stash.
 	gear.wear("bram", 1)
 	assert_eq(gear.worn["bram"]["weapon"], "short_sword")
-	assert_eq(gear.stash, PackedStringArray(["night_cloak", "goblin_slayer_blade"]))
-	assert_eq(gear.bonus("bram", "strength"), 1)
+	assert_eq(gear.stash, PackedStringArray(["goblin_shield", "goblin_slayer_blade"]))
+	assert_eq(gear.bonus("bram", "strength"), 2)
 	# Into an empty slot, nothing comes back. Anyone wears any item.
-	assert_false(gear.worn["bram"].has("charm"))
-	gear.wear("bram", 0)
-	assert_eq(gear.worn["bram"]["charm"], "night_cloak")
+	assert_false(gear.worn["maren"].has("off_hand"))
+	gear.wear("maren", 0)
+	assert_eq(gear.worn["maren"]["off_hand"], "goblin_shield")
 	assert_eq(gear.stash, PackedStringArray(["goblin_slayer_blade"]))
 	assert_eq(gear.worn["ilse"], Gear.STARTER_GEAR["ilse"])
 
 
 func test_the_items_that_fit_a_slot_are_found_where_they_are_in_the_stash() -> void:
 	var gear := _starters_gear()
-	for item: String in ["night_cloak", "sash", "chapel_plate", "forest_cloak"]:
+	for item: String in ["night_cloak", "sash", "goblin_shield", "forest_cloak"]:
 		gear.stow(item)
 	assert_eq(gear.fitting("charm"), PackedInt32Array([0, 1, 3]))
-	assert_eq(gear.fitting("armour"), PackedInt32Array([2]))
+	assert_eq(gear.fitting("off_hand"), PackedInt32Array([2]))
 	# Nothing in the stash is a weapon.
 	assert_eq(gear.fitting("weapon"), PackedInt32Array())
-	# Bram wore no charm, so wearing the first cloak brings nothing back.
-	gear.wear("bram", 0)
-	assert_eq(gear.fitting("charm"), PackedInt32Array([0, 2]))
+	# Maren wore nothing in her off hand, so wearing the shield brings nothing back.
+	gear.wear("maren", 2)
+	assert_eq(gear.fitting("charm"), PackedInt32Array([0, 1, 2]))
+	assert_eq(gear.fitting("off_hand"), PackedInt32Array())
 
 
 func test_taking_off_puts_the_item_in_the_stash_and_empties_the_slot_and_wearing_it_puts_it_back() -> void:
@@ -199,7 +228,7 @@ func test_taking_off_puts_the_item_in_the_stash_and_empties_the_slot_and_wearing
 	assert_true(gear.take_off("bram", "weapon"))
 	assert_false(gear.worn["bram"].has("weapon"))
 	assert_eq(gear.stash, PackedStringArray(["sash", "short_sword"]))
-	assert_eq(gear.worn["bram"]["armour"], "iron_cap")
+	assert_eq(gear.worn["bram"]["charm"], "pilgrim_cloak")
 	gear.wear("bram", 1)
 	assert_eq(gear.worn["bram"]["weapon"], "short_sword")
 	assert_eq(gear.stash, PackedStringArray(["sash"]))
@@ -207,7 +236,7 @@ func test_taking_off_puts_the_item_in_the_stash_and_empties_the_slot_and_wearing
 
 func test_taking_off_is_refused_with_nothing_changed_when_the_stash_is_full_or_the_slot_empty() -> void:
 	var gear := _starters_gear()
-	assert_false(gear.take_off("bram", "charm"))
+	assert_false(gear.take_off("maren", "off_hand"))
 	assert_eq(gear.stash, PackedStringArray())
 	for i: int in gear.stash_cap:
 		gear.stow("belt")
@@ -325,14 +354,14 @@ func test_slots_are_weapon_armour_off_hand_and_charm_and_each_item_keeps_its_bon
 	assert_eq(Gear.SLOTS, {"weapon": "Weapon", "armour": "Armour", "off_hand": "Off-hand", "charm": "Charm"})
 	# Each old slot: the new slot its items go in, and its items.
 	var old_slots := {
-		"head": ["armour", ["iron_cap", "goblin_bone_helm", "scouts_hood", "moss_hood", "pointed_hat", "silver_circlet"]],
-		"clothes": ["armour", ["red_tunic", "leather_jerkin", "apprentice_robe", "moonweave_robe", "healers_robe"]],
-		"armour": ["armour", ["leather_vest", "rangers_vest", "chain_shirt", "chapel_plate"]],
-		"belt": ["charm", ["belt", "sash", "green_sash"]],
-		"weapon": ["weapon", ["short_sword", "goblin_slayer_blade", "oak_staff", "moonherb_staff", "hunting_bow", "bell_mace"]],
-		"off_hand": ["off_hand", ["round_shield", "goblin_shield", "chapel_shield"]],
-		"back": ["charm", ["red_cloak", "night_cloak", "forest_cloak", "pilgrim_cloak", "quiver"]],
-		"neck": ["charm", ["moonstone_amulet"]],
+		"head": ["armour", ["iron_cap", "goblin_bone_helm", "scouts_hood", "moss_hood", "pointed_hat", "silver_circlet", "falcon_hood", "golden_circlet"]],
+		"clothes": ["armour", ["red_tunic", "leather_jerkin", "apprentice_robe", "moonweave_robe", "healers_robe", "sunweave_robe", "shadow_jerkin", "minstrels_doublet", "motley_tunic"]],
+		"armour": ["armour", ["leather_vest", "rangers_vest", "chain_shirt", "chapel_plate", "studded_vest", "bearskin_vest", "bronze_cuirass"]],
+		"belt": ["charm", ["belt", "sash", "green_sash", "wrestlers_belt", "troll_hide_belt"]],
+		"weapon": ["weapon", ["short_sword", "goblin_slayer_blade", "oak_staff", "moonherb_staff", "hunting_bow", "bell_mace", "broadsword", "long_knife", "nightfang", "longbow", "hawk_bow", "starwood_bow", "blessed_mace", "wardens_mace", "knotted_club", "giants_maul", "rapier", "gilt_dagger"]],
+		"off_hand": ["off_hand", ["round_shield", "goblin_shield", "chapel_shield", "spiked_buckler", "parrying_buckler", "lookouts_buckler", "rune_buckler", "prayer_shield", "oxhide_shield", "banner_shield", "horseshoe_buckler", "gilded_buckler"]],
+		"back": ["charm", ["red_cloak", "night_cloak", "forest_cloak", "pilgrim_cloak", "quiver", "velvet_cloak", "fortune_cloak"]],
+		"neck": ["charm", ["moonstone_amulet", "owl_pendant", "sages_amulet", "prayer_beads", "saints_medallion", "iron_torc", "four_leaf_amulet"]],
 	}
 	var counted := 0
 	for layer: String in old_slots:
@@ -366,8 +395,8 @@ func test_old_slot_gear_keeps_the_highest_bonus_total_in_each_new_slot_a_tie_goi
 func test_a_new_games_starters_wear_only_their_best_item_for_each_slot_and_the_stash_starts_empty() -> void:
 	var adventurers := Adventurers.new()
 	assert_eq(adventurers.gear.worn, {
-		"bram": {"weapon": "short_sword", "armour": "iron_cap", "off_hand": "round_shield"},
-		"tobin": {"weapon": "hunting_bow", "armour": "scouts_hood", "charm": "quiver"},
+		"bram": {"weapon": "short_sword", "armour": "studded_vest", "off_hand": "banner_shield", "charm": "pilgrim_cloak"},
+		"tobin": {"weapon": "hunting_bow", "armour": "scouts_hood", "off_hand": "parrying_buckler", "charm": "quiver"},
 	})
 	assert_eq(adventurers.gear.stash, PackedStringArray())
 

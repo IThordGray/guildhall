@@ -246,9 +246,9 @@ func test_a_failed_elite_that_kills_a_whole_party_leaves_the_party_gone_and_gear
 	assert_eq(_dispatch.adventurers.parties.party(party_id), {})
 	assert_eq(_dispatch.adventurers.parties.parties.size(), 1)
 	# One item fits, her weapon's, first in slot order, and the rest are lost. The loot then finds the
-	# stash full: a Standard forest cloak, no better than the Standard staff, so the loot is the one
+	# stash full: a Standard short sword, no better than the Standard staff, so the loot is the one
 	# sold.
-	assert_eq(Gear.loot(outing["seed"], "C", outing["luck"]), "forest_cloak")
+	assert_eq(Gear.loot(outing["seed"], "C", outing["luck"]), "short_sword")
 	assert_eq(gear.stash.size() - stash, 1)
 	assert_eq(gear.stash[-1], "oak_staff")
 	assert_eq(_dispatch.sold_items, 1)

@@ -324,11 +324,11 @@ func test_a_hired_fighter_can_be_sent_on_a_quest_with_their_sword_counting() -> 
 	assert_eq(dispatch.quest_of(id), "rats")
 
 
-func test_every_candidate_arrives_wearing_the_standard_weapon_closest_to_their_potential() -> void:
-	var closest := {
-		"Fighter": "short_sword", "Rogue": "hunting_bow", "Ranger": "hunting_bow", "Mage": "oak_staff",
-		"Cleric": "bell_mace", "Paladin": "bell_mace", "Barbarian": "short_sword", "Bard": "oak_staff",
-		"Gambler": "hunting_bow",
+func test_every_candidate_arrives_wearing_their_potentials_own_standard_weapon() -> void:
+	var own := {
+		"Fighter": "short_sword", "Rogue": "long_knife", "Ranger": "longbow", "Mage": "oak_staff",
+		"Cleric": "bell_mace", "Paladin": "wardens_mace", "Barbarian": "knotted_club", "Bard": "rapier",
+		"Gambler": "gilt_dagger",
 	}
 	var potentials := {}
 	for at: int in 2_000:
@@ -339,7 +339,7 @@ func test_every_candidate_arrives_wearing_the_standard_weapon_closest_to_their_p
 		assert_eq(weapon["slot"], "weapon")
 		assert_eq(weapon["quality"], "Standard")
 		var potential := Recruits.potential(candidate)
-		assert_eq(worn["weapon"], closest[potential], str(candidate))
+		assert_eq(worn["weapon"], own[potential], str(candidate))
 		potentials[potential] = true
 	# Every class comes as a Potential.
 	assert_eq(potentials.size(), 9)

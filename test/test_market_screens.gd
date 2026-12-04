@@ -4,16 +4,16 @@ const MainScript: GDScript = preload("res://main.gd")
 const SAVE_PATH: String = "user://test_market_screens_save.cfg"
 ## Seed 7's stock in period 100, and in period 101.
 const STOCK_100: Array = [
-	["Red cloak", "Standard · Charm · Presence +1", "12g"],
-	["Night cloak", "Fine · Charm · Agility +3", "60g"],
-	["Leather vest", "Standard · Armour · Endurance +1", "12g"],
-	["Apprentice robe", "Standard · Armour · Mind +1", "12g"],
+	["Red tunic", "Standard · Armour · Endurance +1", "12g"],
+	["Silver circlet", "Fine · Armour · Mind +1 · Presence +2", "60g"],
+	["Moss hood", "Standard · Armour · Perception +2", "12g"],
+	["Rune buckler", "Standard · Off-hand · Mind +1", "12g"],
 ]
 const STOCK_101: Array = [
-	["Moonherb staff", "Fine · Weapon · Mind +3", "60g"],
-	["Leather jerkin", "Standard · Armour · Agility +1", "12g"],
-	["Green sash", "Standard · Charm · Endurance +1", "12g"],
-	["Chain shirt", "Standard · Armour · Defence +2", "12g"],
+	["Four-leaf amulet", "Fine · Charm · Luck +3", "60g"],
+	["Bell mace", "Standard · Weapon · Spirit +1", "12g"],
+	["Red tunic", "Standard · Armour · Endurance +1", "12g"],
+	["Parrying buckler", "Standard · Off-hand · Agility +1", "12g"],
 ]
 ## 100 seconds into period 100.
 const IN_100: int = 100 * Market.STOCK_SECONDS + 100
@@ -130,7 +130,7 @@ func test_the_market_lists_the_four_items_with_their_price_and_the_materials_wit
 	assert_eq((screen.get_node("Box/Header/Stash") as Label).text, "9 / 12")
 	var rows := _stock_rows(screen)
 	# The third is sold: dimmed, "Sold", no price.
-	assert_eq(_texts_of(rows), [STOCK_100[0], STOCK_100[1], ["Leather vest", "Sold"], STOCK_100[3]])
+	assert_eq(_texts_of(rows), [STOCK_100[0], STOCK_100[1], ["Moss hood", "Sold"], STOCK_100[3]])
 	assert_eq([_dimmed(rows[0]), _dimmed(rows[1]), _dimmed(rows[2]), _dimmed(rows[3])], [false, false, true, false])
 	assert_eq(rows[0].find_children("*", "TextureRect", true, false).size(), 1)
 	var materials := _material_rows(screen)
@@ -184,7 +184,7 @@ func test_a_tap_on_an_item_row_asks_to_buy_that_item_and_on_a_material_row_to_se
 	assert_eq(sold, [] as Array[String])
 	await _tap_on(_stock_rows(screen)[1] as Control)
 	await _tap_on(_material_rows(screen)[1] as Control)
-	assert_eq(bought, [[1, "night_cloak"]])
+	assert_eq(bought, [[1, "silver_circlet"]])
 	assert_eq(sold, ["Riverglass"] as Array[String])
 
 

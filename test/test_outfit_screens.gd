@@ -148,7 +148,7 @@ func test_outfit_in_the_preview_applies_exactly_what_it_showed_with_no_confirm_c
 	_new_game()
 	assert_true(_gear().stow("moonherb_staff"))
 	# Bram takes the staff; the jerkin's Agility +1 scores 2 for Tobin, a Rogue, over his hood's 1,
-	# and only 1 for Bram, a Fighter, as his cap does.
+	# and only 1 for Bram, a Fighter, under his vest's 2.
 	assert_true(_gear().stow("leather_jerkin"))
 	await _open_armory()
 	await _press(_armory().get_node("Box/Buttons/Outfit") as Button)
@@ -247,8 +247,8 @@ func test_the_adventurer_screen_shows_and_sets_outfit_toward_and_says_now_their_
 	await wait_process_frames(2)
 	var toward := _adventurer().get_node("Box/Scroll/Content/Card/Header/Row/Words/TowardLine/Name") as Label
 	assert_true(toward.is_visible_in_tree())
-	# Toward his Potential, Rogue, while his gear makes him a Ranger.
-	assert_eq(toward.text, "Rogue · now Ranger")
+	# Toward his Potential, Rogue, which his gear makes him too.
+	assert_eq(toward.text, "Rogue")
 	await _press(_adventurer().get_node("Box/Scroll/Content/Card/Header/Row/Words/TowardLine/Change") as Button)
 	var tray := _shown_texts(_adventurer().get_node("Box/Scroll/Content/Tray"))
 	assert_has(tray, "OUTFIT TOWARD · TOBIN")
@@ -257,13 +257,13 @@ func test_the_adventurer_screen_shows_and_sets_outfit_toward_and_says_now_their_
 	await _press(_tray_row("Mage"))
 	assert_eq(_gear().toward["tobin"], "Mage")
 	assert_eq(Gear.load_or_start(SAVE_PATH).toward["tobin"], "Mage")
-	assert_eq(toward.text, "Mage · now Ranger")
+	assert_eq(toward.text, "Mage · now Rogue")
 	await _press(_tray_row("Ranger"))
-	assert_eq(toward.text, "Ranger")
+	assert_eq(toward.text, "Ranger · now Rogue")
 	# His Potential's row sets him back to it.
 	await _press(_tray_row("Rogue"))
 	assert_false(_gear().toward.has("tobin"))
-	assert_eq(toward.text, "Rogue · now Ranger")
+	assert_eq(toward.text, "Rogue")
 
 
 

@@ -369,7 +369,8 @@ func test_the_adventurer_screen_and_a_candidates_or_walk_ins_sheet_show_their_cl
 	var sheet := _screen("res://screens/adventurer.tscn") as Adventurer
 	var details := sheet.get_node("Box/Scroll/Content/Card/Header/Row/Words/Details") as Label
 	var potential := sheet.get_node("Box/Scroll/Content/Card/Header/Row/Words/Potential") as Label
-	# Bram's gear makes him a Paladin; his growth a Fighter.
+	# In a chain shirt, Defence +2, Bram's gear makes him a Paladin; his growth a Fighter.
+	_dispatch.adventurers.gear.worn["bram"]["armour"] = "chain_shirt"
 	sheet.show_adventurer("bram", _dispatch, 1, 1_000)
 	assert_eq(details.text, "Paladin · rank F · level 1")
 	assert_true(potential.visible)

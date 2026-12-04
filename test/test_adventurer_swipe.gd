@@ -183,6 +183,8 @@ func test_a_swipe_that_ends_on_a_gear_slot_pages_in_landscape_and_does_not_open_
 
 
 func test_the_adventurer_screen_shows_four_slots_weapon_armour_off_hand_and_charm_with_what_is_worn() -> void:
+	_dispatch.adventurers.gear.worn["bram"].erase("charm")
+	_screen.show_adventurer("bram", _dispatch, 0, 1_000)
 	for landscape: bool in [false, true]:
 		_screen.set_landscape(landscape)
 		await wait_process_frames(1)
@@ -194,7 +196,7 @@ func test_the_adventurer_screen_shows_four_slots_weapon_armour_off_hand_and_char
 			names.append((cell.get_child(1) as Label).text)
 			filled.append(cell.get_child(0).get_child_count() > 0)
 		assert_eq(names, ["WEAPON", "ARMOUR", "OFF-HAND", "CHARM"] as Array[String])
-		# Bram wears a sword, a cap and a shield, and no charm; all four slots sit in one row.
+		# Bram wears a sword, a vest and a shield, his cloak taken off; all four slots sit in one row.
 		assert_eq(filled, [true, true, true, false] as Array[bool])
 		assert_eq(gear.columns, 4)
 

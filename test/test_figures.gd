@@ -31,11 +31,34 @@ func test_wearing_a_different_item_in_any_of_the_4_slots_changes_the_figure() ->
 
 func test_every_item_draws_and_changes_the_figure_from_its_slot_left_empty() -> void:
 	var bare := Figures.image(7, {}).get_data()
-	assert_eq(Gear.ITEMS.size(), 33)
+	assert_eq(Gear.ITEMS.size(), 73)
 	for item: String in Gear.ITEMS:
 		var figure := Figures.image(7, {Gear.ITEMS[item]["slot"]: item})
 		assert_eq(figure.get_size(), Vector2i(32, 44), item)
 		assert_ne(figure.get_data(), bare, item)
+
+
+func test_every_item_has_a_look_of_a_shape_drawn_for_its_layer_in_known_colours() -> void:
+	var shapes := {
+		"head": ["iron_helm", "horned_helm", "hood", "wizard_hat", "circlet"],
+		"clothes": ["tunic", "robe"],
+		"armour": ["vest", "chainmail", "plate"],
+		"belt": ["belt", "sash"],
+		"weapon": ["short_sword", "long_sword", "staff", "bow", "mace"],
+		"off_hand": ["round_shield"],
+		"back": ["cloak", "quiver"],
+		"neck": ["amulet"],
+	}
+	var looks := {}
+	for item: String in Gear.ITEMS:
+		assert_true(Figures.LOOKS.has(item), item)
+		var look: Array = Figures.LOOKS.get(item, ["", "", ""])
+		assert_has(shapes[Gear.ITEMS[item]["layer"]], look[0], item)
+		assert_true(Figures.MATERIALS.has(look[1]) and Figures.MATERIALS.has(look[2]), item)
+		looks[str(look)] = true
+	# No two items look alike.
+	assert_eq(looks.size(), 73)
+	assert_eq(Figures.LOOKS.size(), 73)
 
 
 func test_a_hood_hides_the_hair() -> void:

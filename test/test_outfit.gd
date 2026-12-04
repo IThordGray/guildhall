@@ -3,7 +3,7 @@ extends GutTest
 const Fixtures := preload("res://test/fixtures.gd")
 
 ## The starters' Potentials, which Outfit aims at by default: Bram a Fighter, Ilse a Mage, Tobin a
-## Rogue, Maren a Cleric. In their starter gear Bram is a Paladin and Tobin a Ranger.
+## Rogue, Maren a Cleric. In their starter gear each is the class of their Potential.
 
 const EVERYONE: PackedStringArray = ["bram", "ilse", "tobin", "maren"]
 const SAVE_PATH: String = "user://test_outfit_save.cfg"
@@ -54,7 +54,8 @@ func _send(dispatch: Dispatch, members: PackedStringArray, quest: String, at: in
 
 func test_choosing_outfit_toward_is_the_potential_by_default_or_any_class_set() -> void:
 	var adventurers := _guild().adventurers
-	# Tobin's gear makes him a Ranger; his Potential is Rogue.
+	# Without his buckler Tobin's gear makes him a Ranger; his Potential is Rogue.
+	assert_true(adventurers.gear.take_off("tobin", "off_hand"))
 	assert_eq(adventurers.title("tobin"), "Ranger")
 	assert_eq(Outfit.target_title(adventurers, "tobin"), "Rogue")
 	adventurers.gear.toward["tobin"] = "Mage"
@@ -90,7 +91,7 @@ func test_choosing_a_rogue_outfitted_toward_mage_takes_the_mind_staff_over_the_h
 
 
 func test_choosing_by_default_aims_at_the_potential_not_the_class_gear_makes() -> void:
-	# Tobin, a Ranger by his gear, is outfitted toward his Potential, Rogue: the forest cloak (Agility
+	# Tobin is outfitted toward his Potential, Rogue: the forest cloak (Agility
 	# +2: 4) beats his quiver (Perception +1: 1). Toward Ranger both would score 2 and he would keep
 	# the quiver.
 	var dispatch := _guild()

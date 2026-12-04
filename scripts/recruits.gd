@@ -27,14 +27,14 @@ const NAMES: PackedStringArray = [
 	"Hesper", "Hollis", "Idris", "Joss", "Kestrel", "Linnea", "Lorcan", "Mabon", "Nell", "Odile",
 	"Osric", "Perrin", "Quill", "Rowan", "Sigrun", "Talia", "Tamsin", "Ulric", "Vesna", "Yara",
 ]
-## What a candidate leans toward: a class of Adventurers.CLASSES, their Potential, and the Standard
-## weapon they arrive wearing for it, the closest there is. They join with LEANING_STAT in its stat,
+## What a candidate leans toward: a class of Adventurers.CLASSES, their Potential, and the class's
+## own Standard weapon they arrive wearing, its largest bonus in the class's stat. They join with LEANING_STAT in its stat,
 ## SECOND_STAT in one other that is never Luck, and OTHER_STAT in the rest, each up to STAT_SPREAD
 ## either side, growing in them with LEANING_GROWTH, SECOND_GROWTH and OTHER_GROWTH.
 const LEANING_WEAPONS: Dictionary[String, String] = {
-	"Fighter": "short_sword", "Rogue": "hunting_bow", "Ranger": "hunting_bow",
-	"Mage": "oak_staff", "Cleric": "bell_mace", "Paladin": "bell_mace",
-	"Barbarian": "short_sword", "Bard": "oak_staff", "Gambler": "hunting_bow",
+	"Fighter": "short_sword", "Rogue": "long_knife", "Ranger": "longbow",
+	"Mage": "oak_staff", "Cleric": "bell_mace", "Paladin": "wardens_mace",
+	"Barbarian": "knotted_club", "Bard": "rapier", "Gambler": "gilt_dagger",
 }
 const LEANING_STAT: int = 7
 const SECOND_STAT: int = 5

@@ -64,9 +64,10 @@ func test_the_rules_default_to_keep_standard_keep_fine_and_keep_upgrades_on_so_d
 
 
 func test_an_item_is_an_upgrade_when_its_bonus_total_beats_what_at_least_one_adventurer_wears_in_that_slot_an_empty_slot_counting_as_0() -> void:
-	# Bram wears an iron cap (+1) and Tobin a scout's hood (+1) as armour; Bram wears no charm; a
-	# tunic is armour +1.
+	# Bram wears a studded vest (+1) and Tobin a scout's hood (+1) as armour; Bram's cloak is off, so
+	# he wears no charm; a tunic is armour +1.
 	var gear := Adventurers.new(["bram", "tobin"]).gear
+	gear.worn["bram"].erase("charm")
 	assert_true(Storeroom.is_upgrade("moss_hood", gear))
 	assert_false(Storeroom.is_upgrade("pointed_hat", gear))
 	assert_true(Storeroom.is_upgrade("sash", gear))
@@ -100,10 +101,12 @@ func test_loot_a_rule_sells_is_sold_on_return_at_its_armory_price_and_counted_th
 func test_with_keep_upgrades_on_an_upgrade_of_a_sold_quality_is_kept_a_non_upgrade_sold_and_legendary_kept_by_its_default_rule() -> void:
 	var dispatch := _guild(["bram"])
 	dispatch.storeroom = _rules(["Standard", "Fine"], true)
+	# His cloak off, Bram wears no charm.
+	dispatch.adventurers.gear.worn["bram"].erase("charm")
 	var after := _after_arriving(dispatch, ARRIVING)
-	# Moss hood (+2 over his cap), belt and sash (nothing worn there), goblin shield (+3 over his
-	# round shield) and night cloak (nothing on his back) are upgrades; the chapel plate is Legendary,
-	# which the rules keep by default.
+	# Moss hood (+2 over his vest), belt and sash (nothing worn there), goblin shield (+3 over his
+	# banner shield) and night cloak (nothing on his back) are upgrades; the chapel plate is
+	# Legendary, which the rules keep by default.
 	assert_eq(after[0], PackedStringArray(["night_cloak", "moss_hood", "chapel_plate", "belt", "goblin_shield", "sash"]))
 	# The pointed hat and red tunic, no better than his, are sold.
 	assert_eq(after.slice(1), [3 + 3, 2, 6])

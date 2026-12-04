@@ -23,13 +23,13 @@ func after_each() -> void:
 
 func test_everyone_starts_in_their_design_gear_which_adds_to_their_stats() -> void:
 	var adventurers := Adventurers.new(EVERYONE)
-	assert_eq(adventurers.gear.worn["bram"], {"weapon": "short_sword", "armour": "iron_cap", "off_hand": "round_shield"})
+	assert_eq(adventurers.gear.worn["bram"], {"weapon": "short_sword", "armour": "studded_vest", "off_hand": "banner_shield", "charm": "pilgrim_cloak"})
 	assert_eq(adventurers.gear.worn["ilse"], {"weapon": "oak_staff", "armour": "pointed_hat", "charm": "moonstone_amulet"})
-	assert_eq(adventurers.gear.worn["tobin"], {"weapon": "hunting_bow", "armour": "scouts_hood", "charm": "quiver"})
+	assert_eq(adventurers.gear.worn["tobin"], {"weapon": "hunting_bow", "armour": "scouts_hood", "off_hand": "parrying_buckler", "charm": "quiver"})
 	assert_eq(adventurers.gear.worn["maren"], {"weapon": "bell_mace", "armour": "healers_robe", "charm": "green_sash"})
 	assert_eq(adventurers.gear.stash, PackedStringArray())
-	# Bram's iron cap and round shield add 2 to his Defence of 7.
-	assert_eq(adventurers.max_health("bram"), 28)
+	# Bram's gear adds nothing to his Defence of 7.
+	assert_eq(adventurers.max_health("bram"), 24)
 	assert_eq(adventurers.max_health("tobin"), 16)
 
 
@@ -38,10 +38,10 @@ func test_a_stat_is_own_plus_gear_and_health_counts_the_total() -> void:
 	adventurers.gear.stow("chapel_plate")
 	adventurers.gear.wear("tobin", 0)
 	# Tobin's own Defence 3 and Spirit 3 with Chapel plate's Defence +4, Spirit +2; his other gear
-	# adds 1 to Agility.
+	# adds 2 to Agility.
 	assert_eq(adventurers.stat_total("tobin", "defence"), 7)
 	assert_eq(adventurers.stat_total("tobin", "spirit"), 5)
-	assert_eq(adventurers.stat_total("tobin", "agility"), 8)
+	assert_eq(adventurers.stat_total("tobin", "agility"), 9)
 	assert_eq(adventurers.stats["tobin"], TOBIN_STATS)
 	assert_eq(adventurers.max_health("tobin"), 24)
 	# Swapping it for a leather vest, Endurance +1, behind the hood the plate replaced in the stash.
@@ -67,7 +67,7 @@ func test_everyone_starts_at_level_one_with_no_xp_and_their_starting_stats() -> 
 
 func test_maximum_health_is_ten_plus_two_per_defence_and_a_level_up_that_raises_defence_raises_it() -> void:
 	var adventurers := Adventurers.new(EVERYONE)
-	assert_eq(adventurers.max_health("bram"), 28)
+	assert_eq(adventurers.max_health("bram"), 24)
 	assert_eq(adventurers.max_health("ilse"), 20)
 	assert_eq(adventurers.max_health("tobin"), 16)
 	assert_eq(adventurers.max_health("maren"), 20)
@@ -75,9 +75,9 @@ func test_maximum_health_is_ten_plus_two_per_defence_and_a_level_up_that_raises_
 	var defence_gain := 0
 	while defence_gain == 0:
 		defence_gain = adventurers.level_up("bram")["defence"]
-	# His gear adds 2 to his own Defence.
-	assert_eq(adventurers.max_health("bram"), 10 + 2 * (int(adventurers.stats["bram"]["defence"]) + 2) + 3 * (adventurers.levels["bram"] - 1))
-	assert_gt(adventurers.max_health("bram"), 28)
+	# His gear adds nothing to his own Defence.
+	assert_eq(adventurers.max_health("bram"), 10 + 2 * int(adventurers.stats["bram"]["defence"]) + 3 * (adventurers.levels["bram"] - 1))
+	assert_gt(adventurers.max_health("bram"), 24)
 
 
 func test_a_quest_gives_its_party_its_whole_xp_on_success_and_a_quarter_rounded_down_but_at_least_1_on_failure() -> void:
@@ -303,7 +303,7 @@ func test_maximum_health_at_level_1_is_10_plus_2_per_defence_and_each_level_past
 	var adventurers := Adventurers.new(EVERYONE)
 	_add_wren(adventurers)
 	# 10 plus 2 per Defence, gear included.
-	assert_eq(adventurers.max_health("bram"), 28)
+	assert_eq(adventurers.max_health("bram"), 24)
 	assert_eq(adventurers.max_health("tobin"), 16)
 	assert_eq(adventurers.max_health("wren"), 26)
 	adventurers.growth["wren"]["defence"] = 0.0
@@ -321,8 +321,8 @@ func test_the_health_of_anyone_by_defence_and_level_is_10_plus_2_per_defence_plu
 	assert_eq(Adventurers.max_health_of(5, 1), 20)
 	assert_eq(Adventurers.max_health_of(5, 3), 26)
 	assert_eq(Adventurers.max_health_of(0, 1), 10)
-	# Bram, Defence 9 with his gear, at level 1.
-	assert_eq(Adventurers.max_health_of(9, 1), Adventurers.new(EVERYONE).max_health("bram"))
+	# Bram, Defence 7, his gear adding none, at level 1.
+	assert_eq(Adventurers.max_health_of(7, 1), Adventurers.new(EVERYONE).max_health("bram"))
 
 
 func test_a_failed_quest_of_a_members_promotion_rank_injures_half_to_four_fifths_with_no_spirit_or_luck() -> void:
@@ -399,12 +399,13 @@ static func _add_wren(adventurers: Adventurers) -> void:
 
 func test_a_class_is_the_class_of_the_highest_stat_gear_included() -> void:
 	var adventurers := Adventurers.new(EVERYONE)
-	# Bram's Defence 9 (7, cap +1, shield +1) beats his Strength 7.
-	assert_eq(adventurers.title("bram"), "Paladin")
-	assert_eq(adventurers.title_stat("bram"), "defence")
+	# Bram's Strength 8 (6, sword and vest +1 each) beats his Defence 7.
+	assert_eq(adventurers.title("bram"), "Fighter")
+	assert_eq(adventurers.title_stat("bram"), "strength")
 	assert_eq(adventurers.title("ilse"), "Mage")
-	# Tobin's Perception 9 (6, bow, hood and quiver +1 each) beats his Agility 8.
-	assert_eq(adventurers.title("tobin"), "Ranger")
+	# Tobin's Agility 9 (7, bow and buckler +1 each) ties his Perception 9 (6, bow, hood and quiver
+	# +1 each), and Agility comes first.
+	assert_eq(adventurers.title("tobin"), "Rogue")
 	assert_eq(adventurers.title("maren"), "Cleric")
 	var stats := {}
 	for stat: String in Adventurers.STATS:
@@ -420,11 +421,10 @@ func test_a_class_is_the_class_of_the_highest_stat_gear_included() -> void:
 
 func test_changing_gear_can_change_a_class_and_back() -> void:
 	var adventurers := Adventurers.new(EVERYONE)
-	# Without his hood and quiver Tobin's Perception is 7, under his Agility 8: a Rogue.
-	assert_true(adventurers.gear.take_off("tobin", "armour"))
-	assert_true(adventurers.gear.take_off("tobin", "charm"))
-	assert_eq(adventurers.title("tobin"), "Rogue")
-	assert_eq(adventurers.title_stat("tobin"), "agility")
+	# Without his buckler Tobin's Agility 8 is under his Perception 9: a Ranger.
+	assert_true(adventurers.gear.take_off("tobin", "off_hand"))
+	assert_eq(adventurers.title("tobin"), "Ranger")
+	assert_eq(adventurers.title_stat("tobin"), "perception")
 	# Chapel plate's Defence +4 makes Ilse's Defence 9 over her Mind 9 without her hat: still a Mage,
 	# Mind coming first; the Goblin shield's +3 more makes her a Paladin.
 	for item: String in ["chapel_plate", "goblin_shield"]:
@@ -466,25 +466,38 @@ func test_a_potential_is_the_class_of_the_highest_growth_and_gear_never_changes_
 	assert_eq(adventurers.potential("tobin"), "Rogue")
 	assert_eq(adventurers.potential("ilse"), "Mage")
 	assert_eq(adventurers.potential("maren"), "Cleric")
-	# Bram's class is Paladin but his Potential Fighter: the two are apart.
+	# With a Goblin shield, Defence +3, for his banner shield, Bram's class is Paladin but his
+	# Potential Fighter: the two are apart.
+	adventurers.gear.stow("goblin_shield")
+	adventurers.gear.wear("bram", 0)
 	assert_eq(adventurers.title("bram"), "Paladin")
 	# Wren grows Strength and Defence alike: a tie goes to Strength, first.
 	_add_wren(adventurers)
 	assert_eq(adventurers.potential("wren"), "Fighter")
 	# A staff's Mind +3 changes nothing.
 	adventurers.gear.stow("moonherb_staff")
-	adventurers.gear.wear("bram", 0)
+	adventurers.gear.wear("bram", adventurers.gear.stash.find("moonherb_staff"))
 	assert_eq(adventurers.potential("bram"), "Fighter")
+
+
+func test_each_starter_in_their_starter_gear_is_the_class_of_their_potential() -> void:
+	var adventurers := Adventurers.new(EVERYONE)
+	var expected := {"bram": "Fighter", "tobin": "Rogue", "ilse": "Mage", "maren": "Cleric"}
+	for adventurer: String in expected:
+		assert_eq(adventurers.gear.worn[adventurer], Gear.STARTER_GEAR[adventurer], adventurer)
+		assert_eq(adventurers.potential(adventurer), expected[adventurer], adventurer)
+		assert_eq(adventurers.title(adventurer), expected[adventurer], adventurer)
 
 
 func test_wearing_a_stash_item_instead_of_the_worn_one_shows_what_it_gains_and_loses_and_nothing_it_keeps() -> void:
 	var adventurers := Adventurers.new(EVERYONE)
 	# Tobin's Scout's hood, Perception +1, for a Goblin-bone helm, Defence +2, Strength +1.
 	assert_eq(adventurers.wear_change("tobin", "goblin_bone_helm")["stats"], {"strength": 1, "perception": -1, "defence": 2})
-	# Bram's Iron cap, Defence +1, for the helm: the Defence point both add is no change.
-	assert_eq(adventurers.wear_change("bram", "goblin_bone_helm")["stats"], {"strength": 1, "defence": 1})
-	# His Round shield, Defence +1, for a Chapel shield, Defence +2, Spirit +1.
-	assert_eq(adventurers.wear_change("bram", "chapel_shield")["stats"], {"spirit": 1, "defence": 1})
+	# Bram's Short sword, Strength +1, for the Goblin-slayer blade, Strength +4, Agility +2: the
+	# Strength point both add is no change.
+	assert_eq(adventurers.wear_change("bram", "goblin_slayer_blade")["stats"], {"strength": 3, "agility": 2})
+	# Maren's Healer's robe, Spirit +1, for Chapel plate, Defence +4, Spirit +2.
+	assert_eq(adventurers.wear_change("maren", "chapel_plate")["stats"], {"spirit": 1, "defence": 4})
 	# Nothing is worn or moved by asking.
 	assert_eq(adventurers.gear.worn["tobin"]["armour"], "scouts_hood")
 
@@ -500,9 +513,9 @@ func test_the_maximum_health_a_swap_shows_follows_defence_as_wearing_it_does() -
 	var adventurers := Adventurers.new(EVERYONE)
 	for item: String in ["chapel_plate", "rangers_vest"]:
 		adventurers.gear.stow(item)
-	# Bram's Iron cap for Chapel plate: Defence +3.
+	# Bram's Studded vest for Chapel plate: Defence +4.
 	var change := adventurers.wear_change("bram", "chapel_plate")
-	assert_eq(change["health"], 6)
+	assert_eq(change["health"], 8)
 	var before := adventurers.max_health("bram")
 	adventurers.gear.wear("bram", 0)
 	assert_eq(adventurers.max_health("bram") - before, change["health"])

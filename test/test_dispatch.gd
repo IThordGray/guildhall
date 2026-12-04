@@ -197,8 +197,8 @@ func test_from_full_health_a_failed_f_quest_rarely_injures_a_failed_e_quest_ofte
 
 func test_the_roster_has_two_rank_f_adventurers_bram_and_tobin_both_resting_in_a_new_game() -> void:
 	var expected := {
-		"bram": ["Bram", "Paladin", "F"],
-		"tobin": ["Tobin", "Ranger", "F"],
+		"bram": ["Bram", "Fighter", "F"],
+		"tobin": ["Tobin", "Rogue", "F"],
 	}
 	var roster := Dispatch.new(1_000).adventurers.roster
 	assert_eq(roster.keys(), expected.keys())
@@ -389,7 +389,7 @@ func test_a_success_pays_the_full_reward_and_injures_nobody() -> void:
 	# Rats' 4 XP shared by two: 2 each.
 	assert_eq(_xp(dispatch), [2, 0, 0, 2])
 	# Bram took 4 damage and Maren 1.
-	assert_eq(_healths(dispatch, 1_002), [24, 20, 16, 19])
+	assert_eq(_healths(dispatch, 1_002), [20, 20, 16, 19])
 	assert_true(dispatch.injured_until.is_empty())
 	assert_eq(_statuses(dispatch, 1_002), ["Resting", "Resting", "Resting", "Resting"])
 
@@ -817,13 +817,13 @@ func test_two_parties_back_in_the_same_checkpoint_come_home_in_the_order_they_re
 	dispatch.send("goblins", Fixtures.party(dispatch, ["bram", "ilse"]), goblins_seed, 1_000)
 	dispatch.send("rats", Fixtures.party(dispatch, ["tobin"]), rats_seed, 1_010)
 	# Rats came back at 1_012, the goblin camp at 1_020, though the goblin camp left first: rats'
-	# loot, a Standard leather jerkin, takes the stash's last place, and the goblin camp's, a Standard
-	# short sword, finds it full of Standard belts and is sold for 3.
+	# loot, a Standard gilt dagger, takes the stash's last place, and the goblin camp's, a Standard
+	# apprentice robe, finds it full of Standard belts and is sold for 3.
 	dispatch.checkpoint(2_000)
 	assert_true(dispatch.outings.is_empty())
 	var rats_loot := Gear.loot(rats_seed, "F", dispatch.party_stat(["tobin"], "luck"))
 	var goblins_loot := Gear.loot(goblins_seed, "E", dispatch.party_stat(["bram", "ilse"], "luck"))
-	assert_eq([rats_loot, goblins_loot], ["leather_jerkin", "short_sword"])
+	assert_eq([rats_loot, goblins_loot], ["gilt_dagger", "apprentice_robe"])
 	assert_eq(dispatch.adventurers.gear.stash[-1], rats_loot)
 	assert_does_not_have(dispatch.adventurers.gear.stash, goblins_loot)
 	assert_eq(gold.amount, 45)
@@ -870,11 +870,11 @@ func test_a_returning_partys_xp_damage_injury_reveal_and_loot_apply_the_moment_i
 	# A failure's 2 XP shared by three would be 0 each, but every member gains at least 1.
 	assert_eq(_xp(dispatch), [1, 1, 1, 0])
 	# Bram took 5, Ilse and Tobin 8; Tobin, who left with 1, is injured for the Infirmary's 5 s.
-	assert_eq(_healths(dispatch, 1_126), [23, 12, 1, 20])
+	assert_eq(_healths(dispatch, 1_126), [19, 12, 1, 20])
 	assert_eq(dispatch.injury_lengths, {"tobin": 5})
 	assert_eq(dispatch.injury_left("tobin", 1_126), 5)
 	assert_true(dispatch.unknown_challenges("moonherbs").is_empty())
-	assert_eq(dispatch.adventurers.gear.stash, PackedStringArray(["leather_jerkin"]))
+	assert_eq(dispatch.adventurers.gear.stash, PackedStringArray(["gilt_dagger"]))
 	# A failure pays no gold: the 1_000 less the hall's 120.
 	assert_eq(gold.amount, 880)
 
@@ -1346,8 +1346,8 @@ func _tobin_hurt(infirmary_tiers: PackedInt64Array = PackedInt64Array()) -> Disp
 
 func test_the_four_starters_are_at_full_health_from_defence() -> void:
 	var dispatch := _guild(1_000)
-	# Bram's iron cap and round shield add 2 to his Defence of 7.
-	assert_eq(_healths(dispatch, 1_000), [28, 20, 16, 20])
+	# Bram's gear adds nothing to his Defence of 7.
+	assert_eq(_healths(dispatch, 1_000), [24, 20, 16, 20])
 	for adventurer: String in EVERYONE:
 		assert_eq(dispatch.seconds_to_full(adventurer, 1_000), 0)
 
@@ -1364,7 +1364,7 @@ func test_damage_heals_three_points_every_2_seconds_in_whole_points_up_to_the_ma
 	assert_eq(dispatch.health("tobin", 1_028), 16)
 	assert_eq(dispatch.seconds_to_full("tobin", 1_028), 0)
 	assert_eq(dispatch.health("tobin", 9_000), 16)
-	assert_eq(dispatch.health("bram", 1_020), 28)
+	assert_eq(dispatch.health("bram", 1_020), 24)
 
 
 func test_an_infirmary_doubles_healing_from_the_moment_it_is_finished_not_before() -> void:
@@ -1473,7 +1473,7 @@ func test_a_save_from_before_health_loads_everyone_at_full_health_with_a_running
 	assert_eq(file.save(SAVE_PATH), OK)
 
 	var loaded := Dispatch.load_or_start(SAVE_PATH, 1_022)
-	assert_eq(_healths(loaded, 1_022), [28, 20, 16, 20])
+	assert_eq(_healths(loaded, 1_022), [24, 20, 16, 20])
 	assert_eq(loaded.injury_left("tobin", 1_022), 8)
 	assert_eq(loaded.status("tobin", 1_022), "Injured · 0:08")
 
@@ -1622,7 +1622,7 @@ func test_gear_cannot_be_changed_while_out_and_can_once_home() -> void:
 	assert_true(dispatch.send("rats", Fixtures.party(dispatch, ["bram"]), 1, 1_000))
 	assert_false(dispatch.can_change_gear("bram"))
 	assert_false(dispatch.wear("bram", 0))
-	assert_eq(dispatch.adventurers.gear.worn["bram"]["armour"], "iron_cap")
+	assert_eq(dispatch.adventurers.gear.worn["bram"]["armour"], "studded_vest")
 	assert_eq(dispatch.adventurers.gear.stash[0], "chapel_plate")
 	assert_eq(dispatch.outings[0]["chance"], chance)
 	# Someone home may change theirs meanwhile.
@@ -1631,21 +1631,21 @@ func test_gear_cannot_be_changed_while_out_and_can_once_home() -> void:
 	assert_true(dispatch.can_change_gear("bram"))
 	assert_true(dispatch.wear("bram", 0))
 	assert_eq(dispatch.adventurers.gear.worn["bram"]["armour"], "chapel_plate")
-	assert_eq(dispatch.adventurers.gear.stash[0], "iron_cap")
+	assert_eq(dispatch.adventurers.gear.stash[0], "studded_vest")
 
 
 func test_gear_cannot_be_taken_off_while_out_and_can_once_home_unless_the_stash_is_full() -> void:
 	var dispatch := _guild(1_000)
 	assert_true(dispatch.send("rats", Fixtures.party(dispatch, ["bram"]), 1, 1_000))
 	assert_false(dispatch.take_off("bram", "armour"))
-	assert_eq(dispatch.adventurers.gear.worn["bram"]["armour"], "iron_cap")
+	assert_eq(dispatch.adventurers.gear.worn["bram"]["armour"], "studded_vest")
 	assert_eq(dispatch.adventurers.gear.stash, PackedStringArray())
 	dispatch.checkpoint(1_060)
 	# Home again: Gear's own refusals still hold, an empty slot and then a full stash.
-	assert_false(dispatch.take_off("bram", "charm"))
 	assert_true(dispatch.take_off("bram", "armour"))
 	assert_false(dispatch.adventurers.gear.worn["bram"].has("armour"))
-	assert_has(dispatch.adventurers.gear.stash, "iron_cap")
+	assert_has(dispatch.adventurers.gear.stash, "studded_vest")
+	assert_false(dispatch.take_off("bram", "armour"))
 	while dispatch.adventurers.gear.stow("belt"):
 		pass
 	assert_false(dispatch.take_off("bram", "weapon"))
@@ -2111,7 +2111,7 @@ func test_a_save_with_four_old_stats_classes_and_a_party_out_loads_with_nothing_
 	# The mapped stats: Might is Strength, Grit Defence, the rest each starter's own.
 	assert_eq(loaded.adventurers.stats["bram"], {"strength": 7, "agility": 3, "mind": 2, "defence": 8, "perception": 3, "spirit": 3, "endurance": 5, "presence": 3, "luck": 1})
 	assert_eq(loaded.adventurers.stats["maren"]["spirit"], 7)
-	assert_eq(loaded.adventurers.title("bram"), "Paladin")
+	assert_eq(loaded.adventurers.title("bram"), "Fighter")
 	assert_false(loaded.adventurers.roster["bram"].has("class"))
 	# Nothing lost: the party out, the XP the return before gave.
 	assert_eq(loaded.adventurers.xp, dispatch.adventurers.xp)
@@ -2232,12 +2232,12 @@ func test_loot_that_finds_the_stash_full_sells_the_lowest_quality_of_the_stash_a
 
 
 func test_loot_that_finds_the_stash_full_of_its_own_quality_or_better_is_the_one_sold_a_tie_going_to_the_new_item() -> void:
-	# Goblin camp's Standard short sword to a stash of Standard belts: a tie, so the sword is sold.
+	# Goblin camp's Standard apprentice robe to a stash of Standard belts: a tie, so the robe is sold.
 	var dispatch := _goblins_with_loot()
 	dispatch.gold = Gold.new(0)
 	for i: int in dispatch.adventurers.gear.stash_cap:
 		assert_true(dispatch.adventurers.gear.stow("belt"))
-	assert_eq(Gear.loot(dispatch.outings[0]["seed"], "E"), "short_sword")
+	assert_eq(Gear.loot(dispatch.outings[0]["seed"], "E"), "apprentice_robe")
 	dispatch.checkpoint(1_020)
 	assert_eq(dispatch.adventurers.gear.stash, PackedStringArray(["belt", "belt", "belt", "belt", "belt", "belt"]))
 	assert_eq(dispatch.gold.amount, 42 + 3)

@@ -89,16 +89,16 @@ func test_a_rooms_tier_times_are_when_each_tier_was_reached_an_upgrade_under_way
 func test_healing_runs_2_then_3_then_4_times_as_fast_from_the_moment_the_infirmary_reached_each_tier() -> void:
 	var dispatch := _guild(1_000)
 	var tiers := PackedInt64Array([1_004, 1_006, 1_008])
-	# Bram, 28 at most, back at 1_002 with 1: 2 s at 1×, 2 s at 2×, 2 s at 3×, then 4×, three points
+	# Bram, 24 at most, back at 1_002 with 1: 2 s at 1×, 2 s at 2×, 2 s at 3×, then 4×, three points
 	# per two seconds' worth.
 	_send_worn_out(dispatch, "bram", "rats", 1_000, tiers)
 	dispatch.checkpoint(1_002, tiers)
 	var healths: Array[int] = []
 	for at: int in [1_002, 1_004, 1_006, 1_008, 1_009, 1_010]:
 		healths.append(dispatch.health("bram", at))
-	assert_eq(healths, [1, 4, 10, 19, 25, 28])
-	assert_eq(dispatch.seconds_to_full("bram", 1_002), 8)
-	assert_eq(dispatch.seconds_to_full("bram", 1_007), 3)
+	assert_eq(healths, [1, 4, 10, 19, 24, 24])
+	assert_eq(dispatch.seconds_to_full("bram", 1_002), 7)
+	assert_eq(dispatch.seconds_to_full("bram", 1_007), 2)
 	assert_eq(dispatch.seconds_to_full("bram", 1_010), 0)
 
 
