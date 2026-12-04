@@ -2,18 +2,23 @@ class_name Storeroom
 extends RefCounted
 
 ## The rules a finished Storeroom keeps for loot coming home: which qualities the guild sells the
-## moment they arrive, and whether an upgrade is kept anyway. Legendary is always kept. The defaults
-## keep everything, as a guild without a Storeroom does, so nothing changes until the player sets a
-## rule.
+## moment they arrive, whether an upgrade is kept anyway, and how many copies of one item the stash
+## keeps. The defaults keep every quality and upgrades, and at most COPIES_DEFAULT copies.
 
-## The qualities a rule can sell, in Gear.QUALITY_PERCENT order; Legendary is always kept.
-const RULED: Array[String] = ["Standard", "Fine"]
+## The qualities a rule can sell, in Gear.QUALITY_PERCENT order.
+const RULED: Array[String] = ["Standard", "Fine", "Legendary"]
+## The fewest and most copies of one item the player can choose to keep, and the default.
+const COPIES_MIN: int = 1
+const COPIES_MAX: int = 9
+const COPIES_DEFAULT: int = 2
 
 ## The qualities sold on arrival, of RULED.
 var selling: PackedStringArray = PackedStringArray()
 ## Whether an item that is an upgrade (`is_upgrade`) is kept even when its quality is sold.
 var keep_upgrades: bool = true
-## Dispatch.sold_items and Dispatch.sold_gold when the player last opened the Storeroom: what was
+## How many copies of one item the stash keeps: one more arriving is sold, an upgrade too.
+var copies: int = COPIES_DEFAULT
+## Dispatch.sold_items and Dispatch.sold_gold when the player last opened the Armory: what was
 ## sold since is what they have not seen.
 var seen_items: int = 0
 var seen_gold: int = 0
@@ -27,8 +32,12 @@ func set_selling(quality: String, sell: bool) -> void:
 		selling.remove_at(selling.find(quality))
 
 
-## Whether `item`, loot arriving, is sold at once rather than kept, with `gear` worn as it is.
+## Whether `item`, loot arriving, is sold at once rather than kept, with `gear` worn and stashed as
+## it is: when the stash already holds `copies` of it, or its quality sells and Keep upgrades does
+## not keep it.
 func sells(item: String, gear: Gear) -> bool:
+	if gear.stash.count(item) >= copies:
+		return true
 	return Gear.ITEMS[item]["quality"] in selling and not (keep_upgrades and is_upgrade(item, gear))
 
 
@@ -52,7 +61,7 @@ static func bonus_total(item: String) -> int:
 	return total
 
 
-## Records `sold_items` and `sold_gold` as seen: the player has opened the Storeroom.
+## Records `sold_items` and `sold_gold` as seen: the player has opened the Armory.
 func see(sold_items: int, sold_gold: int) -> void:
 	seen_items = sold_items
 	seen_gold = sold_gold
@@ -62,6 +71,7 @@ func see(sold_items: int, sold_gold: int) -> void:
 func write(file: ConfigFile) -> void:
 	file.set_value("storeroom", "selling", selling)
 	file.set_value("storeroom", "keep_upgrades", keep_upgrades)
+	file.set_value("storeroom", "copies", copies)
 	file.set_value("storeroom", "seen_items", seen_items)
 	file.set_value("storeroom", "seen_gold", seen_gold)
 
@@ -74,6 +84,7 @@ static func load_or_start(path: String) -> Storeroom:
 		return storeroom
 	storeroom.selling = file.get_value("storeroom", "selling", PackedStringArray())
 	storeroom.keep_upgrades = file.get_value("storeroom", "keep_upgrades", true)
+	storeroom.copies = int(file.get_value("storeroom", "copies", COPIES_DEFAULT))
 	storeroom.seen_items = int(file.get_value("storeroom", "seen_items", 0))
 	storeroom.seen_gold = int(file.get_value("storeroom", "seen_gold", 0))
 	return storeroom

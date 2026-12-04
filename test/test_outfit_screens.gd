@@ -76,9 +76,9 @@ func _adventurer() -> Adventurer:
 	return _main.get_node("Body/Adventurer") as Adventurer
 
 
-# Opens the Armory from the roster.
+# Opens the Armory from the Hall header.
 func _open_armory() -> void:
-	(_main.get_node("Body/Roster/Scroll/Box/Header/Armory") as Button).pressed.emit()
+	(_main.get_node("Body/HallView/Scroll/Box/Top/Header/Armory") as Button).pressed.emit()
 	await wait_process_frames(2)
 
 

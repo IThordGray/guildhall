@@ -10,8 +10,8 @@ const RAIL_WIDTH_PX: float = 200.0
 const SIDE_MARGIN_PX: float = 44.0
 ## In landscape, the space between the screens and the window's top and bottom.
 const END_MARGIN_PX: float = 32.0
-## In landscape, the Desk, the Armory, the Outfit preview, the swap pick, the Market, the
-## Storeroom and the Ledger are a centred column at most this wide.
+## In landscape, the Desk, the Armory, the Outfit preview, the swap pick, the Market and the
+## Ledger are a centred column at most this wide.
 const COLUMN_WIDTH_PX: float = 1100.0
 ## In landscape, the share of the body's width the quest board or the labyrinth takes; the party
 ## picker has the rest.
@@ -26,6 +26,8 @@ const DISMISS: String = "dismiss"
 const SWAP: String = "swap"
 ## What the confirmation sheet asks about when it confirms selling `_item` from the stash.
 const SELL: String = "sell"
+## What the confirmation sheet asks about when it confirms selling everything in the stash.
+const SELL_ALL: String = "sell_all"
 ## What the confirmation sheet asks about when it confirms upgrading the room `_upgrading`.
 const UPGRADE: String = "upgrade"
 ## What the confirmation sheet asks about when it confirms ranking the guild up.
@@ -52,7 +54,7 @@ var _snapshot: Snapshot
 ## The slot the Give it a job screen is open for.
 var _chosen_slot: String = ""
 ## What the confirmation sheet asks about: the damaged slot to restore, Hall.EXTENSION, UPGRADE,
-## RANK_UP, DISMISS, SWAP, SELL, BUY or SELL_MATERIAL.
+## RANK_UP, DISMISS, SWAP, SELL, SELL_ALL, BUY or SELL_MATERIAL.
 var _confirming: String = ""
 ## The adventurer DISMISS or SWAP sends away.
 var _leaving: String = ""
@@ -60,8 +62,6 @@ var _leaving: String = ""
 var _item: String = ""
 ## The room UPGRADE upgrades.
 var _upgrading: String = ""
-## The Storeroom the Storeroom screen shows.
-var _storeroom_slot: String = ""
 ## The slot of the Market's stock BUY buys, and the item it showed when tapped: BUY buys only that.
 var _buy_slot: int = -1
 var _buying: String = ""
@@ -94,7 +94,6 @@ var _portrait_places: Dictionary[Control, Array] = {}
 @onready var _desk: Desk = $Body/Desk
 @onready var _hall_view: HallView = $Body/HallView
 @onready var _market_screen: MarketScreen = $Body/Market
-@onready var _storeroom_screen: StoreroomScreen = $Body/Storeroom
 @onready var _ledger: Ledger = $Body/Ledger
 @onready var _board: QuestBoard = $Body/QuestBoard
 @onready var _tab_bar: PanelContainer = $TabBar
@@ -133,22 +132,28 @@ func _ready() -> void:
 		_upgrading = slot
 		_confirm(UPGRADE))
 	_hall_view.reception_pressed.connect(_open_reception.bind(_hall_view))
-	_hall_view.storeroom_pressed.connect(_open_storeroom)
-	_storeroom_screen.back_pressed.connect(_close_storeroom)
-	_storeroom_screen.upgrade_pressed.connect(func() -> void:
-		_upgrading = _storeroom_slot
+	_hall_view.storeroom_pressed.connect(func(_slot: String) -> void: _open_armory())
+	_hall_view.armory_pressed.connect(_open_armory)
+	_armory.upgrade_pressed.connect(func() -> void:
+		_upgrading = _hall.first_room("storeroom")
 		_confirm(UPGRADE))
 	# The checkpoint before brings loot due by now home under the rules as they were.
-	_storeroom_screen.selling_set.connect(func(quality: String, sell: bool) -> void:
+	_armory.selling_set.connect(func(quality: String, sell: bool) -> void:
 		var now := _now()
 		_checkpoint(now)
 		_storeroom.set_selling(quality, sell)
 		_checkpoint(now))
-	_storeroom_screen.keep_upgrades_set.connect(func(on: bool) -> void:
+	_armory.keep_upgrades_set.connect(func(on: bool) -> void:
 		var now := _now()
 		_checkpoint(now)
 		_storeroom.keep_upgrades = on
 		_checkpoint(now))
+	_armory.copies_set.connect(func(copies: int) -> void:
+		var now := _now()
+		_checkpoint(now)
+		_storeroom.copies = copies
+		_checkpoint(now))
+	_armory.sell_all_pressed.connect(_confirm.bind(SELL_ALL))
 	_hall_view.ledger_pressed.connect(_open_ledger)
 	_ledger.back_pressed.connect(_close_ledger)
 	_ledger.goals_card.claim_pressed.connect(_on_claim_pressed)
@@ -210,7 +215,6 @@ func _ready() -> void:
 	_roster.adventurer_pressed.connect(_open_adventurer.bind(_roster))
 	_roster.hire_pressed.connect(_on_hire_pressed)
 	_roster.visitor_pressed.connect(_open_visitor)
-	_roster.armory_pressed.connect(_on_armory_pressed)
 	_roster.accept_pressed.connect(_on_accept_pressed)
 	_roster.turn_away_pressed.connect(_on_turn_away_pressed)
 	_roster.swap_pressed.connect(_on_swap_pressed)
@@ -268,7 +272,7 @@ func _ready() -> void:
 	_test_speed.pressed.connect(_on_test_speed_pressed)
 	_start.continue_pressed.connect(_open_game)
 	_start.new_game_pressed.connect(_on_new_game)
-	for part: Control in [_tab_bar, _body, _desk, _board, _labyrinth, _roster, _adventurer, _armory, _outfit, _reception, _swap_pick, _convert_panel, _picker, _market_screen, _storeroom_screen, _ledger]:
+	for part: Control in [_tab_bar, _body, _desk, _board, _labyrinth, _roster, _adventurer, _armory, _outfit, _reception, _swap_pick, _convert_panel, _picker, _market_screen, _ledger]:
 		_portrait_places[part] = [
 			Vector4(part.anchor_left, part.anchor_top, part.anchor_right, part.anchor_bottom),
 			Vector4(part.offset_left, part.offset_top, part.offset_right, part.offset_bottom),
@@ -408,7 +412,7 @@ func _checkpoint(now: int) -> void:
 	if _adventurer.visible:
 		_show_adventurer(now)
 	if _armory.visible:
-		_armory.show_gear(_dispatch.adventurers, not _outfit_plan().is_empty(), _hall.tier_times("storeroom"), now)
+		_show_armory(now)
 	if _outfit.visible:
 		# Once nothing would change, such as after the party it would change left, there is nothing
 		# to preview.
@@ -417,8 +421,6 @@ func _checkpoint(now: int) -> void:
 			_close_outfit()
 		else:
 			_outfit.show_plan(plan, _dispatch.adventurers)
-	if _storeroom_screen.visible:
-		_storeroom_screen.show_storeroom(_storeroom, _hall, _storeroom_slot, _dispatch, _dispatch.outings.size(), now)
 	if _reception.visible:
 		_reception.show_guild(_hall, _dispatch, now)
 	if _swap_pick.visible:
@@ -456,6 +458,13 @@ func _offer(now: int) -> void:
 			_confirm_sheet.ask("Swap %s for %s" % [leaving, _walk_ins.waiting_name()], note, "Swap", _dispatch.dismiss_refusal(_leaving))
 	elif _confirming == SELL:
 		_confirm_sheet.ask("Sell " + Gear.ITEMS[_item]["name"], "+%d gold" % Gear.price(_item), "Sell", _dispatch.adventurers.gear.sell_refusal(_item))
+	elif _confirming == SELL_ALL:
+		# Loot arriving while it is open changes what it sells; with nothing left, there is nothing to ask.
+		var count := _dispatch.adventurers.gear.stash.size()
+		if count == 0:
+			_confirm_sheet.close()
+		else:
+			_confirm_sheet.ask("Sell %d %s · %dg" % [count, "item" if count == 1 else "items", _dispatch.adventurers.gear.stash_gold()], "", "Sell all", "")
 	elif _confirming == BUY:
 		# A new stock may have taken the item's place since it was tapped: the rows show it instead.
 		if _market.stock(now)[_buy_slot] != _buying:
@@ -486,6 +495,8 @@ func _on_confirmed() -> void:
 		return
 	if _confirming == SELL:
 		_dispatch.adventurers.gear.sell(_item, _gold)
+	elif _confirming == SELL_ALL:
+		_dispatch.adventurers.gear.sell_all(_gold)
 	elif _confirming == BUY:
 		if _market.stock(now)[_buy_slot] == _buying:
 			_market.buy(_buy_slot, _gold, _dispatch.adventurers.gear, now)
@@ -588,22 +599,6 @@ func _open_reception(from: Control) -> void:
 func _close_reception() -> void:
 	_reception.hide()
 	_reception_from.show()
-
-
-# Opens the Storeroom `slot`, counting what its rules sold from what the player had seen, which is
-# now all of it.
-func _open_storeroom(slot: String) -> void:
-	_storeroom_slot = slot
-	_storeroom_screen.open(Vector2i(_storeroom.seen_items, _storeroom.seen_gold))
-	_storeroom.see(_dispatch.sold_items, _dispatch.sold_gold)
-	_hall_view.hide()
-	_storeroom_screen.show()
-	_checkpoint(_now())
-
-
-func _close_storeroom() -> void:
-	_storeroom_screen.hide()
-	_hall_view.show()
 
 
 func _open_market() -> void:
@@ -745,16 +740,25 @@ func _on_sell_pressed(item: String) -> void:
 	_confirm(SELL)
 
 
-func _on_armory_pressed() -> void:
-	_armory.show_gear(_dispatch.adventurers, not _outfit_plan().is_empty(), _hall.tier_times("storeroom"), _now())
-	_roster.hide()
-	_adventurer.hide()
+# Opens the Armory from the Hall, which Back returns to, counting what was sold from what the player
+# had seen, which is now all of it.
+func _open_armory() -> void:
+	_armory.open(Vector2i(_storeroom.seen_items, _storeroom.seen_gold))
+	_storeroom.see(_dispatch.sold_items, _dispatch.sold_gold)
+	_hall_view.hide()
 	_armory.show()
+	_checkpoint(_now())
 
 
 func _on_armory_back() -> void:
 	_armory.hide()
-	_show_roster()
+	_hall_view.show()
+
+
+# Shows the Armory at `now`, its Storeroom section only once a Storeroom is finished.
+func _show_armory(now: int) -> void:
+	_armory.show_gear(_dispatch.adventurers, not _outfit_plan().is_empty(), _hall.tier_times("storeroom"), now, _dispatch.outings.size())
+	_armory.show_storeroom(_storeroom, _hall, _hall.first_room("storeroom") if _hall.rooms_done("storeroom", now) > 0 else "", _dispatch, now)
 
 
 # What outfitting everyone home would change now (Outfit.plan).
@@ -770,7 +774,8 @@ func _open_outfit() -> void:
 
 func _close_outfit() -> void:
 	_outfit.hide()
-	_on_armory_pressed()
+	_show_armory(_now())
+	_armory.show()
 
 
 # Every checkpoint shows the preview again, so it shows what outfitting now does, which this applies.
@@ -915,7 +920,6 @@ func _on_tab_pressed(tab: BaseButton) -> void:
 	_desk.visible = tab == _desk_tab
 	_hall_view.visible = tab == _hall_tab
 	_market_screen.hide()
-	_storeroom_screen.hide()
 	_ledger.hide()
 	_roster.hide()
 	_adventurer.hide()
@@ -964,7 +968,7 @@ func _lay_out() -> void:
 	_reception.set_landscape(landscape)
 	_labyrinth.set_landscape(landscape)
 	_market_screen.set_landscape(landscape)
-	_storeroom_screen.set_landscape(landscape)
+	_armory.set_landscape(landscape)
 	_ledger.set_landscape(landscape)
 	if not landscape:
 		for part: Control in _portrait_places:
@@ -979,7 +983,7 @@ func _lay_out() -> void:
 		_place(_reception, full, Vector4.ZERO)
 		# Where the Adventurer screen keeps its left column.
 		_place(_roster, Vector4(0, 0, Adventurer.SIDE_SHARE, 1), Vector4(0, 0, -Adventurer.SIDE_GAP_PX / 2, 0))
-		for column: Control in [_desk, _armory, _outfit, _swap_pick, _convert_panel, _market_screen, _storeroom_screen, _ledger]:
+		for column: Control in [_desk, _armory, _outfit, _swap_pick, _convert_panel, _market_screen, _ledger]:
 			_place(column, Vector4(0.5, 0, 0.5, 1), Vector4(-COLUMN_WIDTH_PX / 2, 0, COLUMN_WIDTH_PX / 2, 0))
 		_place(_picker, Vector4(BOARD_SHARE, 0, 1, 1), Vector4(SIDE_MARGIN_PX / 2, 0, 0, 0))
 	_show_with_picker(_picker_from, _picker_from.visible or _picker.visible)

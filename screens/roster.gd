@@ -8,8 +8,6 @@ signal hire_pressed(slot: int)
 ## The player tapped the candidate in `slot` of Recruits.candidates, or the walk-in for WALK_IN, to
 ## see them.
 signal visitor_pressed(slot: int)
-## The player asked to see the guild's gear.
-signal armory_pressed
 ## The player accepted the walk-in into a free bed.
 signal accept_pressed
 ## The player turned the walk-in away.
@@ -88,7 +86,6 @@ var _swap: Button
 
 
 func _ready() -> void:
-	($Scroll/Box/Header/Armory as Button).pressed.connect(armory_pressed.emit)
 	_reserves.draw.connect(QuestBoard.draw_card.bind(_reserves))
 	_reserves.sort_children.connect(_reserves.queue_redraw)
 	_build_free_row()

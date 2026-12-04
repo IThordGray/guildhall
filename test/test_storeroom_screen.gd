@@ -108,8 +108,9 @@ func _shown_texts(node: Node) -> Array[String]:
 	return texts
 
 
-func _screen() -> StoreroomScreen:
-	return _main.get_node("Body/Storeroom") as StoreroomScreen
+# The Armory, whose Storeroom section these tests cover.
+func _screen() -> Armory:
+	return _main.get_node("Body/Armory") as Armory
 
 
 func _sheet() -> Control:
@@ -163,7 +164,7 @@ func test_the_screen_offers_upgrade_only_when_the_room_can_be_upgraded_through_t
 	var hall := main.get("_hall") as Hall
 	(main.get("_gold") as Gold).amount = 500
 	await _tap_room()
-	var upgrade := _screen().get_node("Box/Buttons/Upgrade") as Button
+	var upgrade := _screen().get_node("Box/Scroll/Lists/Storeroom/Room/Row/Line/Upgrade") as Button
 	assert_true((_screen().get_node("Box/Buttons/Back") as Control).is_visible_in_tree())
 	# Rank F allows no tier 2.
 	assert_false(upgrade.is_visible_in_tree())
@@ -197,7 +198,6 @@ func test_rule_changes_on_the_screen_apply_at_once_with_no_confirm_card_and_are_
 		assert_true(_segment(quality, 0).button_pressed, quality)
 		assert_false(_segment(quality, 1).button_pressed, quality)
 	assert_true(_segment("upgrades", 1).button_pressed)
-	assert_has(_shown_texts(_screen()), "Always kept")
 	await _tap_on(_segment("Fine", 1))
 	await _tap_on(_segment("upgrades", 0))
 	assert_false(_sheet().visible)
@@ -254,7 +254,7 @@ func test_the_sold_line_counts_what_was_sold_since_the_screen_was_last_opened_is
 	var main := await _with_storeroom()
 	var dispatch := main.get("_dispatch") as Dispatch
 	var storeroom := main.get("_storeroom") as Storeroom
-	var sold := _screen().get_node("Box/Scroll/Lists/Sold") as Label
+	var sold := _screen().get_node("Box/Scroll/Lists/Storeroom/Room/Row/Line/Words/Sold") as Label
 	var back := _screen().get_node("Box/Buttons/Back") as Control
 	await _tap_room()
 	assert_true(_screen().visible)

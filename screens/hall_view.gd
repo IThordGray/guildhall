@@ -11,12 +11,14 @@ signal send_pressed
 signal extend_pressed
 ## The player tapped the finished room `slot`, to upgrade it to its next tier.
 signal upgrade_pressed(slot: String)
-## The player tapped the finished Storeroom `slot`, to open it.
+## The player tapped the finished Storeroom `slot`, to open the Armory, where its rules are.
 signal storeroom_pressed(slot: String)
 ## The player tapped the Reception, to see the guild's rank.
 signal reception_pressed
 ## The player tapped the Market, to visit it.
 signal market_pressed
+## The player tapped the Armory, to see the guild's gear.
+signal armory_pressed
 ## The player tapped the goal strip, to open the Ledger.
 signal ledger_pressed
 
@@ -374,7 +376,7 @@ class Room extends Control:
 	## The icon for `kind`, centred on the room; hidden when `kind` has none (ICONS, or "upgrade").
 	var icon: TextureRect
 	## What can be done here: a key of ICONS, "reception" (opens the Reception on a tap, with no
-	## icon; with "crest" it opens it too), "storeroom" (opens the Storeroom on a tap, with no icon;
+	## icon; with "crest" it opens it too), "storeroom" (opens the Armory on a tap, with no icon;
 	## a Storeroom's "upgrade" opens it too), or "" for nothing.
 	var kind: String = ""
 	## What a tap anywhere on the room does: emits the signal for `kind`, or nothing.
@@ -406,6 +408,7 @@ func _ready() -> void:
 		_add_room(slot, FIRST_FLOOR[slot], _upstairs, FIRST_DOORS)
 	_add_landing()
 	_market.pressed.connect(market_pressed.emit)
+	($Scroll/Box/Top/Header/Armory as Button).pressed.connect(armory_pressed.emit)
 	# The gold the Story tag uses, on CardTight's edge.
 	_gold_edge = (get_theme_stylebox(&"panel", &"CardTight") as StyleBoxFlat).duplicate()
 	_gold_edge.border_color = get_theme_color(&"font_color", &"GoldText")
@@ -599,7 +602,7 @@ func _show_room(room: Room, slot: String, state: Hall.State, hall: Hall, now: in
 			# Short gold or a busy builder still shows it, and the card says why.
 			if kind.is_empty() and offers_upgrade(hall, slot, now):
 				kind = "upgrade"
-			# A Storeroom opens on a tap, its rules there, with its upgrade icon as any room's.
+			# A Storeroom opens the Armory on a tap, its rules there, with its upgrade icon as any room's.
 			if kind.is_empty() and type == "storeroom":
 				kind = "storeroom"
 		Hall.State.RESTORED:

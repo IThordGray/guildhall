@@ -73,6 +73,13 @@ theme_type_variation = &"Numbers"
 text = "0"
 vertical_alignment = 1
 
+[node name="Armory" type="Button" parent="Scroll/Box/Top/Header"]
+custom_minimum_size = Vector2(170, 92)
+layout_mode = 2
+size_flags_vertical = 4
+theme_type_variation = &"OutlineButton"
+text = "Armory"
+
 [node name="Market" type="Button" parent="Scroll/Box/Top/Header"]
 visible = false
 custom_minimum_size = Vector2(170, 92)

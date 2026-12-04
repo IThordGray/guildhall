@@ -358,7 +358,7 @@ func test_the_rank_up_row_shows_only_once_the_guild_can_rank_up_and_opens_the_re
 # --- Every way to a screen ---
 
 
-func test_from_people_and_work_the_adventurer_the_armory_and_the_picker_still_open_and_back_returns() -> void:
+func test_from_people_hall_and_work_the_adventurer_the_armory_and_the_picker_still_open_and_back_returns() -> void:
 	await _start()
 	var roster := _node("Body/Roster")
 	var adventurer := _node("Body/Adventurer")
@@ -369,11 +369,13 @@ func test_from_people_and_work_the_adventurer_the_armory_and_the_picker_still_op
 	await _tap_on(adventurer.get_node("Box/Back") as Control)
 	assert_true(roster.visible)
 	assert_false(adventurer.visible)
-	await _tap_on(roster.get_node("Scroll/Box/Header/Armory") as Control)
+	await _tab("Hall")
+	var hall_view := _node("Body/HallView")
+	await _tap_on(hall_view.get_node("Scroll/Box/Top/Header/Armory") as Control)
 	var armory := _node("Body/Armory")
 	assert_true(armory.visible)
 	await _tap_on(armory.get_node("Box/Buttons/Back") as Control)
-	assert_true(roster.visible)
+	assert_true(hall_view.visible)
 	await _tab("Work")
 	var board := _node("Body/QuestBoard")
 	var picker := _node("Body/PartyPicker") as PartyPicker

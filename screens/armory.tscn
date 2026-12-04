@@ -20,10 +20,56 @@ grow_horizontal = 2
 grow_vertical = 2
 theme_override_constants/separation = 28
 
-[node name="Title" type="Label" parent="Box"]
+[node name="Header" type="HBoxContainer" parent="Box"]
 layout_mode = 2
+theme_override_constants/separation = 22
+
+[node name="Title" type="Label" parent="Box/Header"]
+layout_mode = 2
+size_flags_horizontal = 3
 theme_type_variation = &"Title"
 text = "Armory"
+
+[node name="Parties" type="HBoxContainer" parent="Box/Header"]
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 22
+
+[node name="Text" type="Label" parent="Box/Header/Parties"]
+layout_mode = 2
+size_flags_vertical = 1
+theme_type_variation = &"Secondary"
+text = "Parties out"
+vertical_alignment = 1
+
+[node name="Count" type="Label" parent="Box/Header/Parties"]
+layout_mode = 2
+size_flags_vertical = 1
+theme_type_variation = &"Numbers"
+text = "0"
+vertical_alignment = 1
+
+[node name="StashText" type="Label" parent="Box/Header"]
+layout_mode = 2
+size_flags_vertical = 1
+theme_type_variation = &"Secondary"
+text = "Stash"
+vertical_alignment = 1
+
+[node name="Stash" type="Label" parent="Box/Header"]
+layout_mode = 2
+size_flags_vertical = 1
+theme_type_variation = &"Numbers"
+text = "0 / 6"
+vertical_alignment = 1
+
+[node name="SellAll" type="Button" parent="Box/Header"]
+visible = false
+custom_minimum_size = Vector2(170, 92)
+layout_mode = 2
+size_flags_vertical = 4
+theme_type_variation = &"OutlineButton"
+text = "Sell all"
 
 [node name="Scroll" type="ScrollContainer" parent="Box"]
 layout_mode = 2
@@ -34,6 +80,19 @@ horizontal_scroll_mode = 0
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 28
+
+[node name="StashSection" type="Label" parent="Box/Scroll/Lists"]
+layout_mode = 2
+theme_type_variation = &"Section"
+text = "STASH"
+
+[node name="Stash" type="PanelContainer" parent="Box/Scroll/Lists"]
+layout_mode = 2
+theme_type_variation = &"ProgressList"
+
+[node name="Items" type="VBoxContainer" parent="Box/Scroll/Lists/Stash"]
+layout_mode = 2
+theme_override_constants/separation = 0
 
 [node name="OnReturn" type="PanelContainer" parent="Box/Scroll/Lists"]
 layout_mode = 2
@@ -63,16 +122,63 @@ size_flags_vertical = 4
 theme_type_variation = &"Switch"
 toggle_mode = true
 
-[node name="StashSection" type="Label" parent="Box/Scroll/Lists"]
+[node name="Storeroom" type="VBoxContainer" parent="Box/Scroll/Lists"]
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 28
+
+[node name="Section" type="Label" parent="Box/Scroll/Lists/Storeroom"]
 layout_mode = 2
 theme_type_variation = &"Section"
-text = "STASH"
+text = "STOREROOM"
 
-[node name="Stash" type="PanelContainer" parent="Box/Scroll/Lists"]
+[node name="Room" type="PanelContainer" parent="Box/Scroll/Lists/Storeroom"]
 layout_mode = 2
 theme_type_variation = &"ProgressList"
 
-[node name="Items" type="VBoxContainer" parent="Box/Scroll/Lists/Stash"]
+[node name="Row" type="PanelContainer" parent="Box/Scroll/Lists/Storeroom/Room"]
+layout_mode = 2
+theme_type_variation = &"ProgressRow"
+
+[node name="Line" type="HBoxContainer" parent="Box/Scroll/Lists/Storeroom/Room/Row"]
+layout_mode = 2
+theme_override_constants/separation = 32
+
+[node name="Words" type="VBoxContainer" parent="Box/Scroll/Lists/Storeroom/Room/Row/Line"]
+layout_mode = 2
+size_flags_horizontal = 3
+alignment = 1
+
+[node name="Tier" type="Label" parent="Box/Scroll/Lists/Storeroom/Room/Row/Line/Words"]
+layout_mode = 2
+theme_type_variation = &"RowTitle"
+text = "Tier 1"
+
+[node name="Sold" type="Label" parent="Box/Scroll/Lists/Storeroom/Room/Row/Line/Words"]
+visible = false
+layout_mode = 2
+theme_type_variation = &"Caption"
+text = "Sold since you last looked: 0 items · 0 gold"
+autowrap_mode = 3
+
+[node name="Upgrade" type="Button" parent="Box/Scroll/Lists/Storeroom/Room/Row/Line"]
+visible = false
+custom_minimum_size = Vector2(260, 120)
+layout_mode = 2
+size_flags_vertical = 4
+theme_type_variation = &"GoldButton"
+text = "Upgrade"
+
+[node name="RulesSection" type="Label" parent="Box/Scroll/Lists/Storeroom"]
+layout_mode = 2
+theme_type_variation = &"Section"
+text = "WHEN LOOT COMES HOME"
+
+[node name="Rules" type="PanelContainer" parent="Box/Scroll/Lists/Storeroom"]
+layout_mode = 2
+theme_type_variation = &"ProgressList"
+
+[node name="Items" type="VBoxContainer" parent="Box/Scroll/Lists/Storeroom/Rules"]
 layout_mode = 2
 theme_override_constants/separation = 0
 

@@ -271,6 +271,22 @@ func test_the_same_seed_and_luck_always_bring_the_same_loot() -> void:
 	assert_true(differs)
 
 
+func test_sell_all_sells_every_stash_item_legendary_included_for_its_price_and_leaves_worn_gear_alone() -> void:
+	var gear := _starters_gear()
+	var gold := Gold.new(10)
+	var worn := gear.worn.duplicate(true)
+	# Standard 3 + 3, Fine 15, Legendary 60.
+	gear.stash = PackedStringArray(["iron_cap", "sash", "goblin_shield", "chapel_plate"])
+	assert_eq(gear.stash_gold(), 81)
+	gear.sell_all(gold)
+	assert_eq(gear.stash, PackedStringArray())
+	assert_eq(gold.amount, 10 + 81)
+	# Its gold is gold held, not gold earned.
+	assert_eq(gold.earned, 0)
+	assert_false(worn.is_empty())
+	assert_eq(gear.worn, worn)
+
+
 func test_a_stash_item_sells_for_3_15_or_60_gold_by_quality_and_leaves_the_stash_for_good() -> void:
 	assert_eq(Gear.SELL_GOLD, {"Standard": 3, "Fine": 15, "Legendary": 60})
 	var gear := Gear.new()

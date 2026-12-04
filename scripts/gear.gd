@@ -197,6 +197,21 @@ static func price(item: String) -> int:
 	return SELL_GOLD[ITEMS[item]["quality"]]
 
 
+## The gold selling every stash item would bring.
+func stash_gold() -> int:
+	var total := 0
+	for item: String in stash:
+		total += price(item)
+	return total
+
+
+## Sells every stash item for good, `stash_gold` into `gold`: the player's own sale, as `sell` is.
+## Worn items are not in the stash, so they never sell.
+func sell_all(gold: Gold) -> void:
+	gold.amount += stash_gold()
+	stash.clear()
+
+
 ## Why `item` can't be sold, in words for the player; "" when it can. Only stash items sell: a worn
 ## one is taken off first.
 func sell_refusal(item: String) -> String:

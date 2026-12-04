@@ -47,7 +47,7 @@ func _after_arriving(dispatch: Dispatch, items: PackedStringArray) -> Array:
 	return [dispatch.adventurers.gear.stash, dispatch.gold.amount, dispatch.sold_items, dispatch.sold_gold]
 
 
-func test_the_rules_default_to_keep_standard_keep_fine_and_keep_upgrades_on_so_loot_arrives_exactly_as_without_a_storeroom() -> void:
+func test_the_rules_default_to_keep_standard_keep_fine_and_keep_upgrades_on_so_different_items_arrive_exactly_as_without_a_storeroom() -> void:
 	var defaults := Storeroom.new()
 	assert_eq(defaults.selling, PackedStringArray())
 	assert_true(defaults.keep_upgrades)
@@ -97,16 +97,17 @@ func test_loot_a_rule_sells_is_sold_on_return_at_its_armory_price_and_counted_th
 	assert_eq([dispatch.sold_items, dispatch.sold_gold], [1, 3])
 
 
-func test_with_keep_upgrades_on_an_upgrade_of_a_sold_quality_is_kept_a_non_upgrade_sold_and_legendary_always_kept() -> void:
+func test_with_keep_upgrades_on_an_upgrade_of_a_sold_quality_is_kept_a_non_upgrade_sold_and_legendary_kept_by_its_default_rule() -> void:
 	var dispatch := _guild(["bram"])
 	dispatch.storeroom = _rules(["Standard", "Fine"], true)
 	var after := _after_arriving(dispatch, ARRIVING)
 	# Moss hood (+2 over his cap), belt and sash (nothing worn there), goblin shield (+3 over his
-	# round shield) and night cloak (nothing on his back) are upgrades; the chapel plate is Legendary.
+	# round shield) and night cloak (nothing on his back) are upgrades; the chapel plate is Legendary,
+	# which the rules keep by default.
 	assert_eq(after[0], PackedStringArray(["night_cloak", "moss_hood", "chapel_plate", "belt", "goblin_shield", "sash"]))
 	# The pointed hat and red tunic, no better than his, are sold.
 	assert_eq(after.slice(1), [3 + 3, 2, 6])
-	# With Keep upgrades off, only the Legendary stays.
+	# With Keep upgrades off, only the Legendary stays, by its rule.
 	var off := _guild(["bram"])
 	off.storeroom = _rules(["Standard", "Fine"], false)
 	assert_eq(_after_arriving(off, ARRIVING)[0], PackedStringArray(["chapel_plate"]))
@@ -149,6 +150,74 @@ func test_the_rules_and_what_the_player_has_seen_sold_survive_save_and_load_and_
 	assert_eq(from_old.selling, PackedStringArray())
 	assert_true(from_old.keep_upgrades)
 	assert_eq([from_old.seen_items, from_old.seen_gold], [0, 0])
+
+
+func test_each_quality_set_to_sell_sells_its_arriving_items_and_the_others_are_kept() -> void:
+	var arriving := PackedStringArray(["pointed_hat", "silver_circlet", "moonweave_robe"])
+	var kept_with: Dictionary[String, PackedStringArray] = {
+		"Standard": ["silver_circlet", "moonweave_robe"],
+		"Fine": ["pointed_hat", "moonweave_robe"],
+		"Legendary": ["pointed_hat", "silver_circlet"],
+	}
+	var prices: Dictionary[String, int] = {"Standard": 3, "Fine": 15, "Legendary": 60}
+	for quality: String in kept_with:
+		var dispatch := _guild(["bram"])
+		dispatch.storeroom = _rules([quality], false)
+		var after := _after_arriving(dispatch, arriving)
+		assert_eq(after[0], kept_with[quality], quality)
+		assert_eq(after.slice(2), [1, prices[quality]], quality)
+
+
+func test_keep_upgrades_keeps_an_upgrade_of_a_quality_set_to_sell_and_with_it_off_the_upgrade_sells() -> void:
+	# A chapel plate (+6) beats Bram's iron cap (+1).
+	var on := _guild(["bram"])
+	on.storeroom = _rules(["Legendary"], true)
+	assert_eq(_after_arriving(on, ["chapel_plate"]), [PackedStringArray(["chapel_plate"]), 0, 0, 0])
+	var off := _guild(["bram"])
+	off.storeroom = _rules(["Legendary"], false)
+	assert_eq(_after_arriving(off, ["chapel_plate"]), [PackedStringArray(), 60, 1, 60])
+
+
+func test_an_arriving_item_sells_once_the_stash_holds_copies_of_it_an_upgrade_included_and_other_items_are_kept() -> void:
+	assert_eq(Storeroom.new().copies, 2)
+	# Twelve moss hoods, each an upgrade over Bram's iron cap, with every quality kept and Keep
+	# upgrades on; then a sash, a different item.
+	var arriving := PackedStringArray()
+	for i: int in 12:
+		arriving.append("moss_hood")
+	arriving.append("sash")
+	for copies: int in [1, 2, 9]:
+		var dispatch := _guild(["bram"])
+		dispatch.adventurers.gear.stash_cap = 100
+		var rules := Storeroom.new()
+		rules.copies = copies
+		dispatch.storeroom = rules
+		var after := _after_arriving(dispatch, arriving)
+		var kept := PackedStringArray()
+		for i: int in copies:
+			kept.append("moss_hood")
+		kept.append("sash")
+		assert_eq(after[0], kept, str(copies))
+		assert_eq(after.slice(2), [12 - copies, 3 * (12 - copies)], str(copies))
+
+
+func test_the_qualities_and_copies_survive_save_and_load_and_a_save_from_before_gets_2_copies() -> void:
+	var rules := _rules(["Standard", "Legendary"], true)
+	rules.copies = 7
+	var file := ConfigFile.new()
+	rules.write(file)
+	assert_eq(file.save(SAVE_PATH), OK)
+	var loaded := Storeroom.load_or_start(SAVE_PATH)
+	assert_eq(loaded.selling, PackedStringArray(["Standard", "Legendary"]))
+	assert_eq(loaded.copies, 7)
+	# A save from before Copies and the Legendary rule.
+	var old := ConfigFile.new()
+	old.set_value("storeroom", "selling", PackedStringArray(["Fine"]))
+	old.set_value("storeroom", "keep_upgrades", true)
+	assert_eq(old.save(SAVE_PATH), OK)
+	var from_old := Storeroom.load_or_start(SAVE_PATH)
+	assert_eq(from_old.selling, PackedStringArray(["Fine"]))
+	assert_eq(from_old.copies, 2)
 
 
 # --- Away ---
@@ -216,12 +285,11 @@ func test_with_rules_set_to_sell_a_long_absence_sells_the_averaged_loot_and_sett
 		Auto.checkpoint(dispatch, guild[1], end, PackedInt64Array())
 		results.append(_saved(dispatch, guild[1]))
 	assert_eq(results[0], results[1])
-	# The same absence with the defaults keeps all it brings: the rules sold every item of it but the
-	# Legendary ones, at their prices.
+	# The same absence with the defaults keeps all it brings but copies past 2: the rules sold, besides
+	# those copies, every item kept but the Legendary ones, at their prices.
 	var guild: Array = _two_auto_parties(Storeroom.new())
 	var kept: Dispatch = guild[0]
 	Auto.checkpoint(kept, guild[1], end, PackedInt64Array())
-	assert_eq(kept.sold_items, 0)
 	var legendary := PackedStringArray()
 	var gold := 0
 	for item: String in kept.adventurers.gear.stash:
@@ -230,5 +298,39 @@ func test_with_rules_set_to_sell_a_long_absence_sells_the_averaged_loot_and_sett
 		else:
 			gold += Gear.price(item)
 	assert_eq(dispatch.adventurers.gear.stash, legendary)
-	assert_eq([dispatch.sold_items, dispatch.sold_gold], [kept.adventurers.gear.stash.size() - legendary.size(), gold])
+	assert_eq([dispatch.sold_items, dispatch.sold_gold], [kept.sold_items + kept.adventurers.gear.stash.size() - legendary.size(), kept.sold_gold + gold])
 	assert_gt(dispatch.sold_items, 100)
+
+
+func test_a_long_absences_averaged_loot_sells_exactly_as_the_same_items_arriving_one_by_one_copies_included() -> void:
+	var end := 1_000 + 7 * 86_400
+	# Without rules and with room for all, the stash holds every item the absence brings, in order.
+	var all: Array = _two_auto_parties(null)
+	var before := (all[0] as Dispatch).adventurers.gear.stash.size()
+	Auto.checkpoint(all[0], all[1], end, PackedInt64Array())
+	var brought := (all[0] as Dispatch).adventurers.gear.stash.slice(before)
+	assert_gt(brought.size(), 100)
+	# Standard sells unless it is an upgrade, and one copy of each item is kept.
+	var away: Array = _two_auto_parties(_by_copies(1))
+	Auto.checkpoint(away[0], away[1], end, PackedInt64Array())
+	var averaged: Dispatch = away[0]
+	var one_by_one := _guild(EVERYONE)
+	one_by_one.adventurers.gear.stash_cap = 100_000
+	one_by_one.storeroom = _by_copies(1)
+	_after_arriving(one_by_one, brought)
+	assert_eq(averaged.adventurers.gear.stash.slice(before), one_by_one.adventurers.gear.stash)
+	assert_eq([averaged.sold_items, averaged.sold_gold], [one_by_one.sold_items, one_by_one.sold_gold])
+	# Copies kept one of each item.
+	var kept := averaged.adventurers.gear.stash.slice(before)
+	var items := {}
+	for item: String in kept:
+		items[item] = true
+	assert_gt(kept.size(), 0)
+	assert_eq(items.size(), kept.size())
+
+
+# Rules selling Standard, with Keep upgrades on, keeping `copies` copies of each item.
+func _by_copies(copies: int) -> Storeroom:
+	var rules := _rules(["Standard"], true)
+	rules.copies = copies
+	return rules
