@@ -38,7 +38,7 @@ it merges. Screens and wording live in the code.
   picker docks beside the board or the labyrinth's floors, and the chosen adventurer beside the roster list). Gear changes in
   place on the Adventurer screen: tapping a slot or a stash item swaps the stash strip (in landscape
   the left column) for that slot's tray; nothing slides over the screen. The one exception: an action that spends (restore, upgrade, extend, rank up), lets an
-  adventurer go (dismiss, swap) or gives up an item (sell, sell materials) or buys (the Market) confirms in a small centred
+  adventurer go (dismiss, swap) or gives up an item (sell, sell all, sell materials) or buys (the Market) confirms in a small centred
   card showing only its cost and time, what leaves, or the gold it brings, with Cancel and the action. Any scroll scrolls by dragging anywhere on it, and a control fires
   only on a tap that stayed within about 10 dp; a press that turns into a drag never fires. A card
   with only one action does it from a tap anywhere on it; a candidate's or the walk-in's card opens
@@ -114,13 +114,15 @@ it merges. Screens and wording live in the code.
   from the moment its tier was reached.
 - A Storeroom adds 6, 12, then 20 to the stash by tier, a Quest hall 1, 2, then 2 board slots;
   each extra slot exists from the moment its tier was reached. Extending to the upper floor needs rank D.
-- Tapping a finished Storeroom opens its screen: its tier, the stash's fill and the rules for
-  arriving loot (Standard Keep | Sell, Fine Keep | Sell, Keep upgrades on/off; Legendary is always
-  kept). An item is an upgrade when its bonuses add up to more than what at least one adventurer
-  wears in its slot, an empty slot counting 0. The defaults keep everything; without a finished
-  Storeroom the rules don't apply. Rules change without a confirm card and are saved. The screen's
-  Upgrade shows exactly when the room's upgrade icon does, and it shows what was sold since it was
-  last opened.
+- The Armory opens from a button in the Hall header (from a new game) and by tapping a finished
+  Storeroom; Back returns there. It holds the stash's fill and Sell all, the stash with Sell, Outfit,
+  and once a Storeroom is finished its tier, Upgrade (exactly when the room's upgrade icon shows),
+  what was sold since it was last opened, and the rules for arriving loot: Standard, Fine and
+  Legendary each Keep | Sell, Keep upgrades on/off, and Copies to keep 1–9 (an arriving item sells
+  when the stash already holds that many of it, upgrades included). An item is an upgrade when its
+  bonuses add up to more than what at least one adventurer wears in its slot, an empty slot counting
+  0. Defaults: Keep all three, Keep upgrades on, Copies 2. Without a finished Storeroom the rules
+  don't apply. Rules change without a confirm card and are saved.
 
 ## Goals
 
@@ -206,15 +208,16 @@ it merges. Screens and wording live in the code.
   loot) applies at its return, once, and its members are free for new quests. Loot that finds the stash full never
   waits: of the stash and the new item, the lowest quality (Standard < Fine < Legendary) is sold
   at its Armory price, a tie selling the new item, and the guild counts the items sold so and their
-  gold. Before that, an item the Storeroom's rules sell (unless Keep upgrades
-  is on and it is an upgrade) is sold at once at its Armory price and counted the same way. Every level-up an adventurer's XP is enough for applies by itself whenever XP is added
+  gold. Before that, an item the Storeroom's rules sell (its quality set to Sell and not kept
+  as an upgrade, or the stash already holding Copies of it) is sold at once at its Armory price and counted the same way. Every level-up an adventurer's XP is enough for applies by itself whenever XP is added
   (returns, training, Auto, the averaged part, old saves at the next check); nobody presses
   Level up. Needs you, on the Desk, holds only decisions: a Claim row per done goal, "N can be
   promoted" with Promote all, Rank up ready, and each death not yet seen. Back from what a row opens
   returns to the Desk; the Desk tab counts the rows, and with none the Desk says nothing needs a
   decision.
 - Any stash item sells from the Armory, by quality: Standard 3, Fine 15, Legendary 60 gold. Worn
-  items don't sell.
+  items don't sell. Sell all sells every stash item, Legendary included, shown only when the stash
+  has an item; like Sell, it is not counted as items sold.
 - A quest's XP is the party's total: each member gains the total ÷ party size, rounded down, but at least 1. A
   failed quest pays no gold and a quarter of the XP, at least 1.
 - Anyone can be anything: there are no classes. A challenge tests the party's weighted stats, gear
