@@ -387,6 +387,35 @@ func test_time_averaged_gold_explored_and_materials_of_explore_parties_come_with
 		assert_between(ratio.z, 0.75, 1.25, scenario + ": materials")
 
 
+func test_time_averaged_explore_parties_trade_the_floors_they_take_as_playing_does_each_only_on_floors_its_rank_allows() -> void:
+	# Every floor cleared, both parties rank E: each spends time on floor 3 (rank D) and on floor 2
+	# (rank E), as whichever is ready while floor 3 is free takes it.
+	var to := 1_000 + 86_400
+	_ranks("E")
+	_dispatch.labyrinth.explored.assign({"floor_1": 100, "floor_2": 100, "floor_3": 100})
+	_parties.set_order(_first, Parties.EXPLORE)
+	_parties.set_order(_second, Parties.EXPLORE)
+	Auto._settle(_dispatch, _no_board(), to, PackedInt64Array(), PackedInt64Array(), MAP_ROOM, PackedInt64Array(), "F", true, Auto.LEVEL_UP_SECONDS, UNLOCKED)
+	for member: String in EVERYONE:
+		assert_gt(int(_dispatch.adventurers.successes[member].get("D", 0)), 0, member + ": floor 3")
+		assert_gt(int(_dispatch.adventurers.successes[member].get("E", 0)), 0, member + ": floor 2")
+	# Ilse and Maren rank F: floor 3 is beyond them, so Bram and Tobin keep it and never take floor 2.
+	before_each()
+	_ranks("E")
+	for member: String in ["ilse", "maren"]:
+		_dispatch.adventurers.roster[member]["rank"] = "F"
+	_dispatch.labyrinth.explored.assign({"floor_1": 100, "floor_2": 100, "floor_3": 100})
+	_parties.set_order(_first, Parties.EXPLORE)
+	_parties.set_order(_second, Parties.EXPLORE)
+	Auto._settle(_dispatch, _no_board(), to, PackedInt64Array(), PackedInt64Array(), MAP_ROOM, PackedInt64Array(), "F", true, Auto.LEVEL_UP_SECONDS, UNLOCKED)
+	for member: String in ["bram", "tobin"]:
+		assert_gt(int(_dispatch.adventurers.successes[member].get("D", 0)), 0, member + ": floor 3")
+		assert_eq(int(_dispatch.adventurers.successes[member].get("E", 0)), 0, member + ": floor 2")
+	for member: String in ["ilse", "maren"]:
+		assert_eq(int(_dispatch.adventurers.successes[member].get("D", 0)), 0, member + ": floor 3")
+		assert_gt(int(_dispatch.adventurers.successes[member].get("E", 0)), 0, member + ": floor 2")
+
+
 # How far `scenario` explores in `seconds` from `start`, from a fresh labyrinth, in percent over
 # every floor, as [played out, averaged]: played, checkpointed once at the end, so exactly; averaged,
 # that time settled as the averaged part of an absence.

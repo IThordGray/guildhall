@@ -404,57 +404,102 @@ static func _plans(dispatch: Dispatch, slots: int, ready_at: Dictionary[String, 
 # the unix seconds it is first ready there up to `to`, in a guild whose goals have unlocked
 # `goals_unlocked` and whose Infirmary reached its tiers at `infirmary_tiers`. In party order, each
 # takes the floor `_floor_for` picks, with the floors parties are out on and those taken before it
-# gone, and goes on trying it: a cycle is a try and the healing after it, faster from each
-# Infirmary tier on. Each plan as `_plans` gives it, its "share" all that floor, with "floor" and,
-# per cycle, "explored" percent and "material".
+# gone; the parties then share those floors (`_floor_shares`), each trying each floor it holds for
+# its share of the time: a cycle is a try and the healing after it, faster from each Infirmary tier
+# on. One plan per party and floor it holds, in party order, as `_plans` gives it, its "share" all
+# that floor, with "floor" and, per cycle, "explored" percent and "material".
 static func _explore_plans(dispatch: Dispatch, ready_at: Dictionary[String, int], to: int, infirmary_tiers: PackedInt64Array, goals_unlocked: PackedStringArray) -> Array[Dictionary]:
 	var open := dispatch.open_floors(goals_unlocked)
-	var taken := _floors_out(dispatch)
+	var out := _floors_out(dispatch)
+	var taken := PackedStringArray()
+	var exploring := PackedStringArray()
+	for party: Dictionary in dispatch.adventurers.parties.parties:
+		var id: String = party["id"]
+		if not ready_at.has(id) or ready_at[id] >= to:
+			continue
+		exploring.append(id)
+		var floor_id := _floor_for(dispatch, id, open, out + taken)
+		if not floor_id.is_empty():
+			taken.append(floor_id)
+	var shares := _floor_shares(dispatch, exploring, taken)
 	var breaks: Array[int] = []
 	for time: int in infirmary_tiers + dispatch.kitchen_tiers:
 		breaks.append(time)
 	breaks.sort()
 	breaks.append(to)
 	var plans: Array[Dictionary] = []
-	for party: Dictionary in dispatch.adventurers.parties.parties:
-		var id: String = party["id"]
-		if not ready_at.has(id) or ready_at[id] >= to:
-			continue
-		var floor_id := _floor_for(dispatch, id, open, taken)
-		if floor_id.is_empty():
-			continue
-		taken.append(floor_id)
-		var members: PackedStringArray = party["members"]
-		var try := _try(dispatch, floor_id, members, dispatch.challenge_chances(floor_id, members), dispatch.try_points(floor_id))
-		# Over each span between Infirmary and Kitchen tiers, as many cycles as fit at that span's
-		# healing rate, counted by the Kitchen's tier.
-		var start: int = ready_at[id]
-		var cycles := 0.0
-		var kitchen_cycles: Array[float] = []
-		kitchen_cycles.resize(Dispatch.KITCHEN_XP_PERCENT.size() + 1)
-		kitchen_cycles.fill(0.0)
-		var since := start
-		for at: int in breaks:
-			var until := clampi(at, since, to)
-			var infirmary := Dispatch.tier_at(infirmary_tiers, since)
-			var heal_rate: int = 1 if infirmary == 0 else Dispatch.INFIRMARY_HEAL_RATES[infirmary - 1]
-			var span: float = (until - since) / (try["seconds"] + try["heal"] / heal_rate)
-			cycles += span
-			kitchen_cycles[Dispatch.tier_at(dispatch.kitchen_tiers, since)] += span
-			since = until
-		var chance: float = try["chance"]
-		var xp := 0.0
-		for tier: int in kitchen_cycles.size():
-			xp += kitchen_cycles[tier] / cycles * try["xp"][tier]
-		plans.append({
-			"id": id, "start": start, "members": members, "luck": dispatch.party_stat(members, "luck"),
-			"cycles": cycles, "share": {floor_id: 1.0}, "gold": try["gold"], "xp": xp, "drops": try["drops"],
-			"reputation": try["reputation"], "successes": {Dispatch.QUESTS[floor_id]["rank"]: chance},
-			"floor": floor_id,
-			"explored": chance * Labyrinth.SUCCESS_EXPLORED + (1.0 - chance) * Labyrinth.FAILURE_EXPLORED,
-			"material": chance * Labyrinth.SUCCESS_MATERIAL + (1.0 - chance) * Labyrinth.FAILURE_MATERIAL,
-		})
+	for id: String in exploring:
+		var members: PackedStringArray = dispatch.adventurers.parties.party(id)["members"]
+		for floor_id: String in taken:
+			var share: float = shares[id][floor_id]
+			if share == 0.0:
+				continue
+			var try := _try(dispatch, floor_id, members, dispatch.challenge_chances(floor_id, members), dispatch.try_points(floor_id))
+			# Over each span between Infirmary and Kitchen tiers, as many cycles as fit in its share of
+			# the span at that span's healing rate, counted by the Kitchen's tier.
+			var start: int = ready_at[id]
+			var cycles := 0.0
+			var kitchen_cycles: Array[float] = []
+			kitchen_cycles.resize(Dispatch.KITCHEN_XP_PERCENT.size() + 1)
+			kitchen_cycles.fill(0.0)
+			var since := start
+			for at: int in breaks:
+				var until := clampi(at, since, to)
+				var infirmary := Dispatch.tier_at(infirmary_tiers, since)
+				var heal_rate: int = 1 if infirmary == 0 else Dispatch.INFIRMARY_HEAL_RATES[infirmary - 1]
+				var span: float = share * (until - since) / (try["seconds"] + try["heal"] / heal_rate)
+				cycles += span
+				kitchen_cycles[Dispatch.tier_at(dispatch.kitchen_tiers, since)] += span
+				since = until
+			var chance: float = try["chance"]
+			var xp := 0.0
+			for tier: int in kitchen_cycles.size():
+				xp += kitchen_cycles[tier] / cycles * try["xp"][tier]
+			plans.append({
+				"id": id, "start": start, "members": members, "luck": dispatch.party_stat(members, "luck"),
+				"cycles": cycles, "share": {floor_id: 1.0}, "gold": try["gold"], "xp": xp, "drops": try["drops"],
+				"reputation": try["reputation"], "successes": {Dispatch.QUESTS[floor_id]["rank"]: chance},
+				"floor": floor_id,
+				"explored": chance * Labyrinth.SUCCESS_EXPLORED + (1.0 - chance) * Labyrinth.FAILURE_EXPLORED,
+				"material": chance * Labyrinth.SUCCESS_MATERIAL + (1.0 - chance) * Labyrinth.FAILURE_MATERIAL,
+			})
 	return plans
+
+
+# How much of its time each party of `ids` spends on each of `floors`, 0 to 1, by party id then
+# floor. Whichever party is ready while a floor is free takes it, so parties exploring trade floors as
+# their returns fall: every way of holding all of `floors` at once, each held by a different party
+# its rank allows (Challenges.can_join), comes up as often, and a party with none in a way waits.
+static func _floor_shares(dispatch: Dispatch, ids: PackedStringArray, floors: PackedStringArray) -> Dictionary:
+	var held := {}
+	for id: String in ids:
+		held[id] = {}
+		for floor_id: String in floors:
+			held[id][floor_id] = 0.0
+	var ways := _hold(dispatch, ids, floors, PackedStringArray(), held)
+	for id: String in ids:
+		for floor_id: String in floors:
+			held[id][floor_id] /= ways
+	return held
+
+
+# Counts, into `held` by party id then floor, the ways the parties of `ids` not in `holders` can hold
+# the rest of `floors`, `holders` holding those before them in order, as `_floor_shares` has them;
+# returns how many ways there are.
+static func _hold(dispatch: Dispatch, ids: PackedStringArray, floors: PackedStringArray, holders: PackedStringArray, held: Dictionary) -> int:
+	if holders.size() == floors.size():
+		for index: int in holders.size():
+			held[holders[index]][floors[index]] += 1.0
+		return 1
+	var floor_rank: String = Dispatch.QUESTS[floors[holders.size()]]["rank"]
+	var ways := 0
+	for id: String in ids:
+		if id in holders or not Challenges.can_join(dispatch.adventurers.parties.rank(id, dispatch.adventurers.roster), floor_rank):
+			continue
+		holders.append(id)
+		ways += _hold(dispatch, ids, floors, holders, held)
+		holders.remove_at(holders.size() - 1)
+	return ways
 
 
 # The unix seconds, up to `to`, at which the first floor explored in `plans` (`_explore_plans`)
@@ -462,31 +507,42 @@ static func _explore_plans(dispatch: Dispatch, ready_at: Dictionary[String, int]
 # not yet cleared is chosen, with what earlier chunks left over in `carry` (`_whole`); `to` when none
 # does.
 static func _first_floor_change(dispatch: Dispatch, plans: Array[Dictionary], to: int, carry: Dictionary) -> int:
-	var first := to
+	# Each floor's percent explored a second, by every plan on it, from the earliest start among them.
+	var a_second := {}
+	var start := {}
 	for plan: Dictionary in plans:
 		if not plan.has("floor"):
 			continue
-		var explored := dispatch.labyrinth.explored_percent(plan["floor"])
-		var a_second: float = plan["cycles"] * plan["explored"] / (to - int(plan["start"]))
-		if explored >= 100 or a_second <= 0.0:
+		var floor_id: String = plan["floor"]
+		a_second[floor_id] = a_second.get(floor_id, 0.0) + plan["cycles"] * plan["explored"] / (to - int(plan["start"]))
+		start[floor_id] = mini(start.get(floor_id, to), int(plan["start"]))
+	var first := to
+	for floor_id: String in a_second:
+		var explored := dispatch.labyrinth.explored_percent(floor_id)
+		if explored >= 100 or a_second[floor_id] <= 0.0:
 			continue
 		var mark := Labyrinth.NEXT_FLOOR_AT if explored < Labyrinth.NEXT_FLOOR_AT else 100
-		var left: float = mark - explored - carry.get(plan["floor"] + ":explored", 0.0)
-		first = mini(first, int(plan["start"]) + maxi(1, ceili(left / a_second)))
+		var left: float = mark - explored - carry.get(floor_id + ":explored", 0.0)
+		first = mini(first, start[floor_id] + maxi(1, ceili(left / a_second[floor_id])))
 	return first
 
 
 # The unix seconds, up to `to`, at which the first member of `plans` (`_plans`) levels up as their
 # XP comes in, with what earlier chunks left over in `carry` (`_whole`); `to` when nobody does.
 static func _first_level_up(dispatch: Dispatch, plans: Array[Dictionary], to: int, carry: Dictionary) -> int:
-	var first := to
+	# Each member's XP a second, by every plan of their party, which all start together.
+	var a_second := {}
+	var start := {}
 	for plan: Dictionary in plans:
-		var a_second: float = plan["cycles"] * plan["xp"] / (to - int(plan["start"]))
-		if a_second <= 0.0:
-			continue
 		for member: String in plan["members"]:
-			var left: float = dispatch.adventurers.xp_needed(member) - dispatch.adventurers.xp[member] - carry.get(member + ":xp", 0.0)
-			first = mini(first, int(plan["start"]) + maxi(1, ceili(left / a_second)))
+			a_second[member] = a_second.get(member, 0.0) + plan["cycles"] * plan["xp"] / (to - int(plan["start"]))
+			start[member] = int(plan["start"])
+	var first := to
+	for member: String in a_second:
+		if a_second[member] <= 0.0:
+			continue
+		var left: float = dispatch.adventurers.xp_needed(member) - dispatch.adventurers.xp[member] - carry.get(member + ":xp", 0.0)
+		first = mini(first, start[member] + maxi(1, ceili(left / a_second[member])))
 	return first
 
 
@@ -496,7 +552,8 @@ static func _first_level_up(dispatch: Dispatch, plans: Array[Dictionary], to: in
 # quests tried; a floor explored gets its cycles' exploring and material as a return adds them
 # (Labyrinth.explore), its clear bonus included; each
 # a whole number with what earlier chunks left over in `carry` (`_whole`). Its loot is the expected
-# number of items, each drawn by a seed of the party, its first ready moment and the cycle, put into
+# number of items, each drawn by a seed of the party, its floor, its first ready moment and the
+# cycle, put into
 # the stash in time order across parties as a return puts it (Dispatch.stow_loot), selling what is
 # worst once it is full. The averages deal no damage, so its members, ready when they began, end
 # home, at full health and uninjured; nobody is injured or dies in them.
@@ -513,7 +570,7 @@ static func _average(dispatch: Dispatch, plans: Array[Dictionary], to: int, carr
 	drops.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0] or (a[0] == b[0] and a[1] < b[1]))
 	for drop: Array in drops:
 		var plan := plans[drop[1]]
-		dispatch.stow_loot(Gear.loot_item(hash([plan["id"], plan["start"], drop[2]]), plan["luck"]))
+		dispatch.stow_loot(Gear.loot_item(hash([plan["id"], plan.get("floor", ""), plan["start"], drop[2]]), plan["luck"]))
 	for plan: Dictionary in plans:
 		var cycles: float = plan["cycles"]
 		var id: String = plan["id"]
