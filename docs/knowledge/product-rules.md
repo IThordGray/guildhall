@@ -52,8 +52,8 @@ it merges. Screens and wording live in the code.
   is a reserve. Reserves can't go on quests; they can train, change gear, be promoted and
   be dismissed. New hires and walk-ins join the reserves. A party whose last member leaves is gone.
 - Moving someone between parties or the reserves needs them and everyone in both parties home.
-- A party's name is drawn as "The <Adjective> <Noun>" from a saved seed; the dice draws another and
-  the player can type over it (blank keeps the old name, at most 24 characters).
+- A party's name is drawn as "The <Adjective> <Noun>" from a saved seed; the player can
+  type over it (blank keeps the old name, at most 24 characters).
 - A party's rank is its members' ranks averaged, rounded down (F=0 … S=6).
 - Promotion is earned and free: rank E after 5 successful rank-E quests at level 3 or higher, rank
   D after 5 successful rank-D quests at level 6 or higher, rank C after 5 rank-C quests at level 10; the player presses Promote (or Promote all on the Desk), never
@@ -73,17 +73,18 @@ it merges. Screens and wording live in the code.
   gold, level 3). The Common room adds candidate slots only: 1, 2, then 2 by tier.
 - Candidate slots refill from saved timestamps only, like the quest board: being away gives the same
   candidates as watching.
-- Taverns and training fill from saved timestamps only, up to their cap. By tier a Tavern earns
-  20, 40, then 60 gold a minute and holds 40, 120, then 300 (gold earned while full is lost, also
-  across an upgrade); a Training room gives up to 20, 40, then 40 XP a stint, with two trainees at
+- A finished Tavern earns 10, 30, then 75 gold an hour by tier, from when each tier was reached,
+  with no cap, paid into gold held at every check from saved timestamps only (one check after an
+  absence pays what checking every second would). Training fills from saved timestamps only, up to
+  its cap: a Training room gives up to 20, 40, then 40 XP a stint, with two trainees at
   tier 3. Gold held changes only by
-  rewards (paid when the party is back, a floor's clear bonus included), goal claims, spending, collecting and selling.
+  rewards (paid when the party is back, a floor's clear bonus included), goal claims, spending, Tavern pay and selling.
   Gold earned is everything but selling, counted for good from when each rank was reached.
 
 ## Hall
 
 - The guild has a rank, F to S. A new game is rank F: one floor (Reception in order, a side room
-  and a backroom damaged), Bram and Tobin, and what the Reception gives (2 beds, 1 candidate slot,
+  and a backroom damaged), Bram and Tobin, and what the Reception gives (4 beds, 1 candidate slot,
   2 board slots, a stash of 6). Extend above the guild's rank is refused; every room type can be built at any rank. Saves from
   before ranks keep their rooms, roster, stash and capacities.
 - Hall rooms show their name, their fill, faint furniture and one icon for what can be done; no
@@ -169,6 +170,8 @@ it merges. Screens and wording live in the code.
 
 ## Quests
 
+- Each party's order control (Rest | Quests | Explore) has segments at least 44 dp tall in the button
+  font; in portrait it is a full-width line under the party, with Safe | Bold and Elite under it.
 - Labyrinth quests are ordinary board quests shown with a Labyrinth tag.
 - Story quests sit in a Story row above the board while open (a goal's unlock opens them). They
   don't expire or use a slot, their challenges are all known, and Auto never takes them. A failed
