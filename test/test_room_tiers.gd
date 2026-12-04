@@ -64,8 +64,8 @@ func test_a_second_bunk_room_is_refused_below_rank_d_with_nothing_changed_and_al
 	assert_true(hall.convert_room("back_left", "bunk_room", gold, 1_005))
 	hall.checkpoint(1_007)
 	assert_eq(hall.rooms_done("bunk_room", 1_007), 2)
-	# The Reception's 2 beds and each Bunk room's 2.
-	assert_eq(hall.beds(1_007), 6)
+	# The Reception's 4 beds and each Bunk room's 2.
+	assert_eq(hall.beds(1_007), 8)
 
 
 func test_any_other_type_a_second_time_is_refused_at_any_rank() -> void:
@@ -190,8 +190,8 @@ func test_a_save_from_before_tier_times_has_its_rooms_at_their_saved_tier_from_t
 	assert_eq(hall.tier_at("side_left", 1_099), 1)
 	assert_eq(hall.tier_at("side_left", 1_100), 3)
 	assert_eq(hall.tier_at("back_left", 1_200), 1)
-	# The Reception's 2 beds and a tier-3 Bunk room's 8.
-	assert_eq(hall.beds(1_400), 10)
+	# The Reception's 4 beds and a tier-3 Bunk room's 8.
+	assert_eq(hall.beds(1_400), 12)
 	assert_eq(hall.upgrade_refusal("side_left", Gold.new(1_000), 1_400), "Highest tier")
 	file = ConfigFile.new()
 	hall.write(file)
@@ -200,19 +200,18 @@ func test_a_save_from_before_tier_times_has_its_rooms_at_their_saved_tier_from_t
 	assert_eq(reloaded.tier_at("side_left", 1_100), 3)
 
 
-func test_a_tavern_being_upgraded_keeps_filling_from_its_conversion_and_collecting_it_never_takes_gold_away() -> void:
+func test_a_tavern_being_upgraded_keeps_paying_at_its_old_rate_until_the_upgrade_finishes() -> void:
 	var gold := Gold.new(1_000)
 	var hall := _hall_with_room("tavern", gold)
 	hall.rank = "E"
-	# Finished at 1_005; a minute later it holds 20, and the upgrade runs from 1_066 to 1_070.
-	assert_eq(hall.tavern_gold("side_left", 1_066), 20)
-	assert_true(hall.upgrade("side_left", gold, 1_066))
+	# Finished at 1_005; an hour later it has paid 10, and the upgrade runs from 4_605 to 4_609.
+	assert_eq(hall.pay_taverns(gold, 4_605), 10)
+	assert_true(hall.upgrade("side_left", gold, 4_605))
 	var before := gold.amount
-	for at: Array in [[1_066, 20], [1_067, 20], [1_069, 21]]:
-		assert_eq(hall.tavern_gold("side_left", at[0]), at[1], str(at[0]))
-	assert_eq(hall.collect("side_left", gold, 1_067), 20)
-	assert_eq(gold.amount, before + 20)
-	assert_eq(hall.tavern_gold("side_left", 1_069), 0)
+	assert_eq(hall.pay_taverns(gold, 4_609), 0)
+	# 3_604 s at 10 an hour, then 6 minutes at 30: 13.01 in all.
+	assert_eq(hall.pay_taverns(gold, 4_609 + 360), 3)
+	assert_eq(gold.amount, before + 3)
 
 
 func test_the_first_infirmary_and_map_room_keep_their_conversion_time_while_and_after_they_are_upgraded() -> void:
@@ -359,18 +358,23 @@ func test_on_the_hall_at_rank_f_only_the_bunk_room_shows_an_upgrade_icon() -> vo
 	assert_false(hall_view._rooms["back_left"].icon.visible)
 
 
-func test_on_the_hall_a_tavern_with_gold_offers_collecting_and_once_empty_its_upgrade() -> void:
+func test_on_the_hall_a_tavern_never_offers_collecting_nor_shows_a_fill_bar_only_its_upgrade_once_the_rank_allows() -> void:
 	var gold := Gold.new(1_000)
 	var hall := _hall_with_room("tavern", gold)
-	hall.rank = "E"
-	var parts := _hall_screen(hall, gold, [1_065])
+	var parts := _hall_screen(hall, gold, [90_000])
 	var hall_view: HallView = parts[0]
-	hall_view.show_state(hall, Dispatch.new(1_065), 0, 1_065)
-	assert_eq(hall_view._rooms["side_left"].kind, "collect")
-	assert_eq(hall.collect("side_left", gold, 1_065), 20)
-	hall_view.show_state(hall, Dispatch.new(1_065), 0, 1_065)
-	assert_eq(hall_view._rooms["side_left"].kind, "upgrade")
-	assert_true(hall_view._rooms["side_left"].icon.visible)
+	var room: Control = hall_view._rooms["side_left"]
+	hall_view.show_state(hall, Dispatch.new(90_000), 0, 90_000)
+	assert_true(room.visible)
+	assert_eq(room.title.text, "Tavern")
+	assert_eq(room.kind, "")
+	assert_false(room.icon.visible)
+	assert_false(room.bar.visible)
+	hall.rank = "E"
+	hall_view.show_state(hall, Dispatch.new(90_000), 0, 90_000)
+	assert_eq(room.kind, "upgrade")
+	assert_true(room.icon.visible)
+	assert_false(room.bar.visible)
 
 
 func test_the_convert_panel_lists_every_type_at_rank_f_and_offers_a_second_bunk_room_once_rank_d() -> void:

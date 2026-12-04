@@ -40,12 +40,12 @@ func _upgrade_twice(hall: Hall, gold: Gold, read: Callable) -> Array:
 func test_a_bunk_room_gives_2_then_4_then_8_beds_by_tier_and_a_second_one_adds_its_own() -> void:
 	var gold := Gold.new(10_000)
 	var hall := _hall_with_room("bunk_room", gold)
-	# The Reception's 2 beds and the Bunk room's, at each of `_upgrade_twice`'s times.
-	assert_eq(_upgrade_twice(hall, gold, hall.beds), [4, 4, 6, 6, 10])
+	# The Reception's 4 beds and the Bunk room's, at each of `_upgrade_twice`'s times.
+	assert_eq(_upgrade_twice(hall, gold, hall.beds), [6, 6, 8, 8, 12])
 	hall.checkpoint(1_019)
 	assert_true(hall.convert_room("back_left", "bunk_room", gold, 1_019))
-	assert_eq(hall.beds(1_020), 10)
-	assert_eq(hall.beds(1_021), 12)
+	assert_eq(hall.beds(1_020), 12)
+	assert_eq(hall.beds(1_021), 14)
 
 
 func test_the_roster_grows_past_8_to_as_many_as_there_are_beds_and_a_hire_with_every_bed_taken_is_refused() -> void:
@@ -54,18 +54,18 @@ func test_the_roster_grows_past_8_to_as_many_as_there_are_beds_and_a_hire_with_e
 	_upgrade_twice(hall, gold, hall.beds)
 	hall.checkpoint(1_019)
 	var beds := hall.beds(1_019)
-	assert_eq(beds, 10)
+	assert_eq(beds, 12)
 	var adventurers := Adventurers.new(EVERYONE)
 	var recruits := Recruits.new()
 	var at := 1_019
 	while adventurers.roster.size() < beds:
 		at += Recruits.CANDIDATE_REFILL_SECONDS
 		assert_true(recruits.hire(0, adventurers, gold, beds, at), str(at))
-	assert_eq(adventurers.roster.size(), 10)
+	assert_eq(adventurers.roster.size(), 12)
 	at += Recruits.CANDIDATE_REFILL_SECONDS
 	var paid := gold.amount
 	assert_false(recruits.hire(0, adventurers, gold, beds, at))
-	assert_eq(adventurers.roster.size(), 10)
+	assert_eq(adventurers.roster.size(), 12)
 	assert_eq(gold.amount, paid)
 	# A tier-3 Bunk room below rank D: nothing more to build or upgrade.
 	hall.rank = "E"
@@ -225,13 +225,13 @@ func test_an_old_save_loads_with_the_same_rooms_and_tiers_and_a_tier_2_bunk_room
 	var hall := Hall.load_or_start(SAVE_PATH, 1_400)
 	assert_eq([hall.room_type("side_left"), hall.tier("side_left", 1_400)], ["bunk_room", 2])
 	assert_eq([hall.room_type("back_left"), hall.tier("back_left", 1_400)], ["storeroom", 3])
-	# The Reception's 2 beds and a tier-2 Bunk room's 4; its 6 stash slots and a tier-3 Storeroom's 20.
-	assert_eq(hall.beds(1_400), 6)
+	# The Reception's 4 beds and a tier-2 Bunk room's 4; its 6 stash slots and a tier-3 Storeroom's 20.
+	assert_eq(hall.beds(1_400), 8)
 	assert_eq(hall.stash_cap(1_400), 26)
 	file = ConfigFile.new()
 	hall.write(file)
 	assert_eq(file.save(SAVE_PATH), OK)
 	var reloaded := Hall.load_or_start(SAVE_PATH, 1_400)
 	assert_eq(reloaded.converted, hall.converted)
-	assert_eq(reloaded.beds(1_400), 6)
+	assert_eq(reloaded.beds(1_400), 8)
 	assert_eq(reloaded.stash_cap(1_400), 26)

@@ -16,7 +16,7 @@ func _init(start_gold: int) -> void:
 
 
 ## Adds `gold` of income: quest and expedition rewards, a floor's clear bonus, goal claims and
-## Tavern collections. Counted in `earned` too.
+## Tavern pay. Counted in `earned` too.
 func earn(gold: int) -> void:
 	amount += gold
 	earned += gold

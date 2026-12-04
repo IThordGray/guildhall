@@ -27,89 +27,42 @@ func _guild(at: int) -> Dispatch:
 # --- Tavern ---
 
 
-func test_a_taverns_gold_grows_at_20_then_40_then_60_a_minute_each_tier_counting_from_when_it_was_reached() -> void:
+func test_a_taverns_pay_grows_to_30_then_75_an_hour_each_tier_counting_from_when_it_was_reached() -> void:
 	var gold := Gold.new(10_000)
 	var hall := _hall_with_room("tavern", gold)
-	assert_eq(hall.tavern_gold("side_left", 1_065), 20)
-	# Tier 2 from 1_069: 64 s at 20 a minute, then 30 s at 40.
-	assert_true(hall.upgrade("side_left", gold, 1_065))
-	assert_eq(hall.tavern_gold("side_left", 1_069), 21)
-	assert_eq(hall.tavern_gold("side_left", 1_099), 41)
-	var before := gold.amount
-	assert_eq(hall.collect("side_left", gold, 1_099), 41)
-	assert_eq(gold.amount, before + 41)
-	assert_eq(hall.tavern_gold("side_left", 1_099), 0)
-	assert_eq(hall.tavern_gold("side_left", 1_129), 20)
-	# Tier 3 from 1_139: 40 s at 40 a minute since the collect, then 30 s at 60.
-	hall.checkpoint(1_129)
-	assert_true(hall.upgrade("side_left", gold, 1_129))
-	assert_eq(hall.tavern_gold("side_left", 1_138), 26)
-	assert_eq(hall.tavern_gold("side_left", 1_169), 56)
-	before = gold.amount
-	assert_eq(hall.collect("side_left", gold, 1_169), 56)
-	assert_eq(gold.amount, before + 56)
-	assert_eq(hall.tavern_gold("side_left", 1_229), 60)
-
-
-func test_a_tavern_stops_at_40_then_120_then_300_by_its_tier() -> void:
-	var gold := Gold.new(10_000)
-	var hall := _hall_with_room("tavern", gold)
-	assert_eq(hall.tavern_gold("side_left", 4_605), 40)
-	assert_eq(hall.collect("side_left", gold, 4_605), 40)
+	# Finished at 1_005: an hour at 10.
+	assert_eq(hall.pay_taverns(gold, 4_605), 10)
+	# Tier 2 from 4_609: 3_604 s at 10 an hour, then an hour at 30, 40.01 in all.
 	assert_true(hall.upgrade("side_left", gold, 4_605))
-	assert_eq(hall.tavern_gold("side_left", 8_205), 120)
-	assert_eq(hall.tavern_gold("side_left", 8_205 + 86_400), 120)
-	assert_eq(hall.collect("side_left", gold, 8_205), 120)
-	hall.checkpoint(8_205)
-	assert_true(hall.upgrade("side_left", gold, 8_205))
-	# Tier 3 from 8_215: 10 s at 40 a minute, then 60 a minute.
-	assert_eq(hall.tavern_gold("side_left", 8_505), 296)
-	assert_eq(hall.tavern_gold("side_left", 8_515), 300)
-	assert_eq(hall.tavern_gold("side_left", 8_515 + 86_400), 300)
 	var before := gold.amount
-	assert_eq(hall.collect("side_left", gold, 8_515 + 86_400), 300)
-	assert_eq(gold.amount, before + 300)
-	assert_eq(hall.tavern_gold("side_left", 8_515 + 86_400 + 60), 60)
+	assert_eq(hall.pay_taverns(gold, 8_209), 30)
+	assert_eq(gold.amount, before + 30)
+	# Tier 3 from 8_219: then 3_610 s at 30 and an hour at 75, 115.09 in all.
+	hall.checkpoint(8_209)
+	assert_true(hall.upgrade("side_left", gold, 8_209))
+	before = gold.amount
+	assert_eq(hall.pay_taverns(gold, 11_819), 75)
+	assert_eq(gold.amount, before + 75)
+	# No cap: a day later, a day at 75.
+	assert_eq(hall.pay_taverns(gold, 11_819 + 86_400), 1_800)
 
 
-func test_a_full_tavern_reaching_its_next_tier_holds_its_old_cap_then_grows_at_the_new_rate() -> void:
-	var gold := Gold.new(10_000)
-	var away := _hall_with_room("tavern", gold)
-	var watched := _hall_with_room("tavern", gold)
-	assert_eq(away.tavern_gold("side_left", 4_605), 40)
-	# Full at 40 since 1_125; tier 2 from 4_609.
-	assert_true(away.upgrade("side_left", gold, 4_605))
-	assert_true(watched.upgrade("side_left", gold, 4_605))
-	var seen := {}
-	for now: int in range(4_605, 4_639 + 1):
-		watched.checkpoint(now)
-		seen[now] = watched.tavern_gold("side_left", now)
-	assert_eq(seen[4_609], 40)
-	assert_eq(away.tavern_gold("side_left", 4_609), 40)
-	assert_eq(away.tavern_gold("side_left", 4_639), 60)
-	assert_eq(seen[4_639], 60)
-	assert_eq(away.tavern_gold("side_left", 4_609 + 120), 120)
-	assert_eq(away.tavern_gold("side_left", 4_609 + 86_400), 120)
-
-
-func test_one_read_after_an_absence_spanning_a_tavern_upgrade_equals_reading_every_second() -> void:
+func test_one_checkpoint_after_10_hours_spanning_a_tavern_upgrade_pays_what_checkpointing_every_second_does() -> void:
 	var away_gold := Gold.new(10_000)
 	var away := _hall_with_room("tavern", away_gold)
 	var watched_gold := Gold.new(10_000)
 	var watched := _hall_with_room("tavern", watched_gold)
-	assert_true(away.upgrade("side_left", away_gold, 1_065))
-	assert_true(watched.upgrade("side_left", watched_gold, 1_065))
-	var seen := 0
-	for now: int in range(1_065, 1_159 + 1):
+	assert_true(away.upgrade("side_left", away_gold, 1_005))
+	assert_true(watched.upgrade("side_left", watched_gold, 1_005))
+	var before := watched_gold.amount
+	for now: int in range(1_005, 1_005 + 36_000 + 1):
 		watched.checkpoint(now)
-		var held := watched.tavern_gold("side_left", now)
-		assert_true(held >= seen, str(now))
-		seen = held
-	# 64 s at 20 a minute, then 90 s at 40 from tier 2 at 1_069.
-	assert_eq(seen, 81)
-	assert_eq(away.tavern_gold("side_left", 1_159), 81)
-	assert_eq(away.collect("side_left", away_gold, 1_159), 81)
-	assert_eq(watched.collect("side_left", watched_gold, 1_159), 81)
+		watched.pay_taverns(watched_gold, now)
+	# 4 s at 10 an hour, then 35_996 s at 30 from tier 2 at 1_009: 299.98.
+	assert_eq(watched_gold.amount, before + 299)
+	away.checkpoint(1_005 + 36_000)
+	assert_eq(away.pay_taverns(away_gold, 1_005 + 36_000), 299)
+	assert_eq(away_gold.amount, watched_gold.amount)
 
 
 # --- Training room ---
@@ -177,7 +130,7 @@ func test_a_tier_3_training_room_takes_two_trainees_at_once_and_a_third_is_refus
 
 func test_the_upgrade_cards_for_a_tavern_and_a_training_room_say_what_the_next_tier_adds() -> void:
 	var adds: Dictionary[String, Array] = {
-		"tavern": ["+20 g a minute, holds more", "+20 g a minute, holds more"],
+		"tavern": ["30 g an hour", "75 g an hour"],
 		"training_room": ["40 XP a stint", "A second trainee"],
 	}
 	for type: String in adds:

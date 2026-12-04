@@ -167,7 +167,7 @@ func test_the_hall_level_counts_a_conversion_or_an_upgrade_under_way_only_once_i
 	assert_eq(hall.rank_up_refusal(dispatch, 2_006), "")
 
 
-func test_gold_earned_counts_rewards_clear_bonuses_goal_claims_tavern_collections_and_autos_settle_but_never_selling() -> void:
+func test_gold_earned_counts_rewards_clear_bonuses_goal_claims_tavern_pay_and_autos_settle_but_never_selling() -> void:
 	var dispatch := Dispatch.new(1_000)
 	var gold := Gold.new(100)
 	dispatch.gold = gold
@@ -192,12 +192,12 @@ func test_gold_earned_counts_rewards_clear_bonuses_goal_claims_tavern_collection
 	before = [gold.amount, gold.earned]
 	assert_true(Goals.new().claim("first_quest", dispatch, hall, dispatch.story_done, 1_003))
 	assert_eq([gold.amount, gold.earned], [before[0] + 10, before[1] + 10])
-	# A Tavern's collection: a minute at 20 gold a minute.
+	# A Tavern's pay: an hour at 10 gold an hour.
 	hall.restored.append("side_left")
 	hall.converted["side_left"] = {"type": "tavern", "done_at": 1_000}
 	before = [gold.amount, gold.earned]
-	assert_eq(hall.collect("side_left", gold, 1_060), 20)
-	assert_eq([gold.amount, gold.earned], [before[0] + 20, before[1] + 20])
+	assert_eq(hall.pay_taverns(gold, 4_600), 10)
+	assert_eq([gold.amount, gold.earned], [before[0] + 10, before[1] + 10])
 	# Selling from the stash adds to the gold held but is not earned.
 	dispatch.adventurers.gear.stash.append("night_cloak")
 	before = [gold.amount, gold.earned]

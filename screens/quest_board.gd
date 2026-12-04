@@ -28,11 +28,9 @@ const PARTY_BAR_PX: int = 11
 ## The Elite switch's size, and how far its knob sits inside its track.
 const ELITE_SWITCH_SIZE_PX: Vector2 = Vector2(76, 42)
 const KNOB_INSET_PX: float = 7.0
-## How tall an order segment is.
-const ORDER_HEIGHT_PX: float = 72.0
-## In portrait, how wide the column of the order control and what is under it is at least, so the
-## faces line up from row to row whether the mode shows or not.
-const ORDER_COLUMN_PX: float = 150.0
+## How tall an order segment is at least: a touch target's 44 dp on the design's 390-dp-wide phone,
+## on the 1080-wide screen.
+const ORDER_HEIGHT_PX: float = 122.0
 ## The space between a row's faces or icon, its words and what is on its right.
 const ROW_GAP_PX: int = 28
 ## How strongly the Story tag's border shows its gold.
@@ -97,6 +95,8 @@ var _landscape: bool = false
 class PartyRow extends RefCounted:
 	var faces: Control
 	var right: BoxContainer
+	## The row's lines: its party's line, then in portrait the order control, and the mode and Elite.
+	var card: VBoxContainer
 	var top: HBoxContainer
 	var middle: HBoxContainer
 	var line: HBoxContainer
@@ -105,7 +105,8 @@ class PartyRow extends RefCounted:
 	var status: Label
 	var bar: ProgressBar
 	var time: Label
-	## The order control's segments, by order (Parties.order).
+	## The order control, and its segments by order (Parties.order).
+	var order_bar: PanelContainer
 	var orders: Dictionary[String, Button] = {}
 	## Under it while on Quests: the Safe/Bold toggle.
 	var mode: Button
@@ -482,7 +483,7 @@ func _show_parties(dispatch: Dispatch, now: int) -> void:
 
 
 # The row of party `id` of `members` in `roster`: its rank pill, name and faces over where it is in
-# its cycle, and at the right its order control over its mode, then its Elite switch.
+# its cycle; its order control, then its mode and Elite switch, as `_place_parts` places them.
 func _party_row(id: String, members: PackedStringArray, roster: Dictionary) -> PanelContainer:
 	var parts := PartyRow.new()
 	parts.rank = chip("", &"Pill")
@@ -523,7 +524,9 @@ func _party_row(id: String, members: PackedStringArray, roster: Dictionary) -> P
 	words.add_child(top)
 	words.add_child(parts.middle)
 	words.add_child(status)
-	# The order control: a segment per order in a bar, like the Board | Labyrinth switch.
+	# The order control: a segment per order in a bar, like the Board | Labyrinth switch, its words
+	# as large as a button's.
+	var button_font_px := ThemeDB.get_project_theme().get_font_size(&"font_size", &"Button")
 	var group := ButtonGroup.new()
 	var segments := HBoxContainer.new()
 	segments.add_theme_constant_override("separation", 0)
@@ -534,16 +537,16 @@ func _party_row(id: String, members: PackedStringArray, roster: Dictionary) -> P
 		segment.toggle_mode = true
 		segment.button_group = group
 		segment.custom_minimum_size = Vector2(0, ORDER_HEIGHT_PX)
+		segment.add_theme_font_size_override(&"font_size", button_font_px)
 		segment.toggled.connect(func(on: bool) -> void:
 			if on:
 				order_picked.emit(id, order))
 		segments.add_child(segment)
 		parts.orders[order] = segment
-	var bar := PanelContainer.new()
-	bar.theme_type_variation = &"FloorBar"
-	bar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	bar.add_child(segments)
+	parts.order_bar = PanelContainer.new()
+	parts.order_bar.theme_type_variation = &"FloorBar"
+	parts.order_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	parts.order_bar.add_child(segments)
 	parts.mode = Button.new()
 	parts.mode.theme_type_variation = &"SmallLink"
 	parts.mode.pressed.connect(mode_toggled.emit.bind(id))
@@ -561,34 +564,40 @@ func _party_row(id: String, members: PackedStringArray, roster: Dictionary) -> P
 	parts.right = BoxContainer.new()
 	parts.right.alignment = BoxContainer.ALIGNMENT_CENTER
 	parts.right.add_theme_constant_override("separation", 16)
-	parts.right.add_child(bar)
 	parts.right.add_child(parts.mode)
 	parts.right.add_child(parts.elite)
 	parts.right.add_child(parts.elite_label)
 	parts.line = HBoxContainer.new()
 	parts.line.add_theme_constant_override("separation", ROW_GAP_PX)
 	parts.line.add_child(words)
+	parts.card = VBoxContainer.new()
+	parts.card.add_theme_constant_override("separation", ROW_GAP_PX)
+	parts.card.add_child(parts.line)
 	var row := PanelContainer.new()
 	row.theme_type_variation = &"CardRow"
-	row.add_child(parts.line)
+	row.add_child(parts.card)
 	_party_rows[id] = parts
 	_place_parts(parts)
 	return row
 
 
-# In portrait, the faces follow the name and the order control is a column at the right of the row,
-# as in the design; in landscape both go on the line between the name and where the party is.
+# In portrait, the faces follow the name; the order control, too wide to fit beside the party, is a
+# line of its own under it, its segments sharing the row's width, and the mode and Elite a line
+# under that. In landscape the faces, the order control, the mode and Elite go on the line between
+# the name and where the party is.
 func _place_parts(parts: PartyRow) -> void:
 	var faces_in := parts.middle if _landscape else parts.top
-	var right_in := parts.middle if _landscape else parts.line
-	for part: Control in [parts.faces, parts.right]:
+	var right_in: BoxContainer = parts.middle if _landscape else parts.card
+	for part: Control in [parts.faces, parts.order_bar, parts.right]:
 		if part.get_parent() != null:
 			part.get_parent().remove_child(part)
 	faces_in.add_child(parts.faces)
 	faces_in.move_child(parts.faces, 0 if _landscape else -1)
+	right_in.add_child(parts.order_bar)
 	right_in.add_child(parts.right)
-	parts.right.vertical = not _landscape
-	parts.right.custom_minimum_size.x = 0.0 if _landscape else ORDER_COLUMN_PX
+	parts.order_bar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER if _landscape else Control.SIZE_EXPAND_FILL
+	for segment: Button in parts.orders.values():
+		segment.size_flags_horizontal = Control.SIZE_FILL if _landscape else Control.SIZE_EXPAND_FILL
 	parts.middle.visible = _landscape
 
 
@@ -609,7 +618,7 @@ func _show_party(parts: PartyRow, id: String, dispatch: Dispatch, now: int) -> v
 	var order := parties.order(id)
 	var questing := order == Parties.QUESTS and _auto_unlocked
 	var on := questing or (order == Parties.EXPLORE and _explore_unlocked)
-	parts.right.visible = _auto_unlocked or _explore_unlocked
+	parts.order_bar.visible = _auto_unlocked or _explore_unlocked
 	parts.orders[Parties.QUESTS].visible = _auto_unlocked
 	parts.orders[Parties.EXPLORE].visible = _explore_unlocked
 	for each: String in parts.orders:
@@ -621,6 +630,8 @@ func _show_party(parts: PartyRow, id: String, dispatch: Dispatch, now: int) -> v
 	parts.elite.visible = questing and _rank_c
 	parts.elite_label.visible = parts.elite.visible
 	parts.elite.set_pressed_no_signal(parties.elite_auto(id))
+	# Shown only with something in it, so it leaves no gap under the order control in portrait.
+	parts.right.visible = questing
 	var outing := {}
 	for each: Dictionary in dispatch.outings:
 		if members[0] in each["party"]:

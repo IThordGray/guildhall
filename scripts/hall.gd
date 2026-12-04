@@ -29,8 +29,8 @@ const OLD_LAYOUT_E: int = 3
 ## wing and keeps the capacity. A save refers to a layout by its place here: append, never reorder.
 const LAYOUTS: Array[Dictionary] = [
 	{"ground_floor": ["back_left", "back_right", "side_left", "reception", "side_right", "entrance"], "beds": 4, "candidate_slots": 2, "board_slots": 3, "stash": 20, "rank_up": OLD_LAYOUT_E},
-	{"ground_floor": ["reception", "side_left", "back_left"], "beds": 2, "candidate_slots": 1, "board_slots": 2, "stash": 6, "rank_up": NEW_LAYOUT_E},
-	{"ground_floor": ["back_left", "back_right", "side_left", "reception", "side_right", "entrance", "front_right"], "beds": 2, "candidate_slots": 1, "board_slots": 2, "stash": 6},
+	{"ground_floor": ["reception", "side_left", "back_left"], "beds": 4, "candidate_slots": 1, "board_slots": 2, "stash": 6, "rank_up": NEW_LAYOUT_E},
+	{"ground_floor": ["back_left", "back_right", "side_left", "reception", "side_right", "entrance", "front_right"], "beds": 4, "candidate_slots": 1, "board_slots": 2, "stash": 6},
 	{"ground_floor": ["back_left", "back_right", "side_left", "reception", "side_right", "entrance", "front_right"], "beds": 4, "candidate_slots": 2, "board_slots": 3, "stash": 20},
 ]
 ## The rank a new guild starts at.
@@ -69,16 +69,16 @@ const EXTENSION: String = "first_floor"
 ## "upgrades_any_rank", and its "blurb", where it has one, what that tier adds. A type that adds to a
 ## capacity ("beds", "stash", "candidate_slots" or "board_slots" in LAYOUTS, or "training_places",
 ## which the Reception gives none of) has it as a key: how much one finished room adds by its tier,
-## the first entry tier 1, and so on (stand-ins); see `capacity`. A Tavern's "gold_per_minute" and
-## "holds" and a Training room's "stint_xp" are by tier the same way; see `tavern_gold` and
-## `stint_xp`. The save and the art refer to a type by its id. What any other type does, and what its
-## tiers change, is applied where its effect is, from `tier_times`: see Dispatch (Infirmary,
-## Kitchen), Board (Map room, Quest hall tier 3) and Recruits (Common room tier 3).
+## the first entry tier 1, and so on (stand-ins); see `capacity`. A Tavern's "gold_per_hour" and a
+## Training room's "stint_xp" are by tier the same way; see `tavern_earned` and `stint_xp`. The
+## save and the art refer to a type by its id. What any other type does, and what its tiers change,
+## is applied where its effect is, from `tier_times`: see Dispatch (Infirmary, Kitchen), Board (Map
+## room, Quest hall tier 3) and Recruits (Common room tier 3).
 const ROOM_TYPES: Dictionary[String, Dictionary] = {
 	"quest_hall": {"name": "Quest hall", "blurb": "adds a slot to the quest board", "board_slots": [1, 2, 2], "gold": 60, "seconds": 2, "upgrades": [{"gold": 120, "seconds": 4}, {"gold": 300, "seconds": 10, "blurb": "Slots refill twice as fast"}]},
 	"infirmary": {"name": "Infirmary", "blurb": "injuries heal twice as fast", "gold": 60, "seconds": 2, "upgrades": [{"gold": 120, "seconds": 4, "blurb": "Heals faster, shorter injuries"}, {"gold": 300, "seconds": 10, "blurb": "Heals faster, shorter injuries"}]},
 	"bunk_room": {"name": "Bunk room", "blurb": "2 more beds", "beds": [2, 4, 8], "gold": 30, "seconds": 2, "second_rank": "D", "upgrades": [{"gold": 60, "seconds": 4, "blurb": "+2 beds"}, {"gold": 120, "seconds": 10, "blurb": "+4 beds"}], "upgrades_any_rank": true},
-	"tavern": {"name": "Tavern", "blurb": "earns gold while you're away", "gold_per_minute": [20, 40, 60], "holds": [40, 120, 300], "gold": 60, "seconds": 2, "upgrades": [{"gold": 180, "seconds": 4, "blurb": "+20 g a minute, holds more"}, {"gold": 450, "seconds": 10, "blurb": "+20 g a minute, holds more"}]},
+	"tavern": {"name": "Tavern", "blurb": "earns 10 g an hour", "gold_per_hour": [10, 30, 75], "gold": 60, "seconds": 2, "upgrades": [{"gold": 180, "seconds": 4, "blurb": "30 g an hour"}, {"gold": 450, "seconds": 10, "blurb": "75 g an hour"}]},
 	"map_room": {"name": "Map room", "blurb": "reveals quests' unknown challenges", "gold": 60, "seconds": 2, "upgrades": [{"gold": 180, "seconds": 4, "blurb": "Reveals sooner"}, {"gold": 450, "seconds": 10, "blurb": "Reveals at once"}]},
 	"training_room": {"name": "Training room", "blurb": "trains one adventurer at a time", "training_places": [1, 1, 2], "stint_xp": [Dispatch.TRAINING_MAX_XP, 40, 40], "gold": 60, "seconds": 2, "upgrades": [{"gold": 180, "seconds": 4, "blurb": "40 XP a stint"}, {"gold": 450, "seconds": 10, "blurb": "A second trainee"}]},
 	"common_room": {"name": "Common room", "blurb": "more candidates visit", "candidate_slots": [1, 2, 2], "gold": 60, "seconds": 2, "upgrades": [{"gold": 90, "seconds": 4}, {"gold": 220, "seconds": 10, "blurb": "Slots refill twice as fast"}]},
@@ -104,10 +104,11 @@ var restored: PackedStringArray = PackedStringArray()
 ## Whether the builder has finished extending the hall.
 var first_floor: bool = false
 ## Rooms the builder has finished converting: slot -> {"type": a ROOM_TYPES id, "done_at": unix
-## seconds the conversion finished, which is when it reached tier 1, for a room upgraded at least
-## once "upgraded_at": the unix seconds it reached each tier from 2, in order, and for a Tavern
-## collected at least once "collected_at": unix seconds it was last collected}.
+## seconds the conversion finished, which is when it reached tier 1, and for a room upgraded at least
+## once "upgraded_at": the unix seconds it reached each tier from 2, in order}.
 var converted: Dictionary[String, Dictionary] = {}
+## All the gold the Taverns have paid into gold held (`pay_taverns`).
+var tavern_paid: int = 0
 ## The slot the builder is working on, or "" when the builder is free. One builder, so one
 ## restoration, conversion, upgrade or extension at a time.
 var building: String = ""
@@ -424,44 +425,38 @@ func stint_xp(now: int) -> int:
 	return most
 
 
-## The most gold the Tavern in `slot` holds at `now`: the "holds" of its tier then.
-func tavern_cap(slot: String, now: int) -> int:
-	return int(ROOM_TYPES["tavern"]["holds"][tier(slot, now) - 1])
-
-
-## The gold the Tavern in `slot` holds at `now`: since it finished or was last collected, each
-## tier's "gold_per_minute" from the moment that tier was reached, never more than the "holds" of the
-## tier it was earned at, so gold a full Tavern would have earned is lost, as when watching; 0 for
-## any other room. Computed from saved times alone, so being away gives the same as watching.
-func tavern_gold(slot: String, now: int) -> int:
-	if room_type(slot) != "tavern" or state(slot, now) != State.CONVERTED:
-		return 0
+## All the gold the guild's Taverns have earned by `now`: each Tavern, from when it finished, each
+## tier's "gold_per_hour" from the moment that tier was reached, with no cap. Computed from saved
+## times alone, so being away gives the same as watching; a Tavern under conversion earns nothing.
+func tavern_earned(now: int) -> int:
 	var at := maxi(now, checked_at)
-	var reached := _tier_times(slot)
-	var since: int = reached[0] if slot not in converted else int(converted[slot].get("collected_at", reached[0]))
-	var info: Dictionary = ROOM_TYPES["tavern"]
-	# Gold a minute times seconds, divided once at the end so no tier's part is rounded alone.
-	var earned := 0
-	for index: int in reached.size():
-		if reached[index] > at:
-			break
-		var until := at if index + 1 == reached.size() else mini(reached[index + 1], at)
-		earned += maxi(0, until - maxi(reached[index], since)) * int(info["gold_per_minute"][index])
-		earned = mini(earned, int(info["holds"][index]) * 60)
-	return earned / 60
+	var slots: Array[String] = []
+	for slot: String in converted:
+		if converted[slot]["type"] == "tavern":
+			slots.append(slot)
+	if _converting() and building_into == "tavern":
+		slots.append(building)
+	var by_tier: Array = ROOM_TYPES["tavern"]["gold_per_hour"]
+	# Gold an hour times seconds, divided once at the end so no tier's or room's part is rounded alone.
+	var gold_seconds := 0
+	for slot: String in slots:
+		var reached := _tier_times(slot)
+		for index: int in reached.size():
+			var until := at if index + 1 == reached.size() else mini(reached[index + 1], at)
+			gold_seconds += maxi(0, until - reached[index]) * int(by_tier[index])
+	return gold_seconds / 3_600
 
 
-## Moves all the gold the Tavern in `slot` holds at `now` into `gold` and starts it filling again
-## from then; the amount moved. An empty room gives 0 and is left as it was.
-func collect(slot: String, gold: Gold, now: int) -> int:
-	var amount := tavern_gold(slot, now)
-	if amount == 0:
+## Pays into `gold`, as income, what the Taverns have earned by `now` and not yet paid; the amount
+## paid. Paying the difference from the running total means one payment after an absence equals
+## paying every second, with no rounding lost between payments.
+func pay_taverns(gold: Gold, now: int) -> int:
+	var owed := tavern_earned(now) - tavern_paid
+	if owed <= 0:
 		return 0
-	# A Tavern finished since the last checkpoint is among the converted rooms after it.
-	checkpoint(now)
-	converted[slot]["collected_at"] = checked_at
-	gold.earn(amount)
-	return amount
+	tavern_paid += owed
+	gold.earn(owed)
+	return owed
 
 
 ## Seconds until the builder's current job finishes; 0 when it has finished or none is running.
@@ -699,6 +694,7 @@ func write(file: ConfigFile) -> void:
 	file.set_value("hall", "building_tier", building_tier)
 	file.set_value("hall", "first_floor", first_floor)
 	file.set_value("hall", "checked_at", checked_at)
+	file.set_value("hall", "tavern_paid", tavern_paid)
 
 
 ## The hall saved at `path`, or a new game's at `now` when there is no save. A save without a
@@ -731,4 +727,5 @@ static func load_or_start(path: String, now: int) -> Hall:
 	hall.building_tier = int(file.get_value("hall", "building_tier", 0))
 	hall.first_floor = file.get_value("hall", "first_floor", false)
 	hall.checked_at = int(file.get_value("hall", "checked_at", now))
+	hall.tavern_paid = int(file.get_value("hall", "tavern_paid", 0))
 	return hall

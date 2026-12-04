@@ -7,8 +7,6 @@ signal restore_pressed(slot: String)
 signal job_pressed(slot: String)
 ## The player asked to send someone ready on a quest.
 signal send_pressed
-## The player asked to collect the gold in the Tavern `slot`.
-signal collect_pressed(slot: String)
 ## The player tapped the stairs, to extend the hall with the First floor.
 signal extend_pressed
 ## The player tapped the finished room `slot`, to upgrade it to its next tier.
@@ -250,9 +248,9 @@ const FURNITURE: Dictionary[String, Array] = {
 		["frame", TOP_RIGHT, Rect2(-2.6, 1.8, 0.9, 0.9)],
 	],
 }
-## What a room's icon offers: a damaged room or the stairs to build, an empty room to give a job, a
-## Tavern's gold to collect, the Reception's crest when the guild can rank up; a room with a next
-## tier its rank allows shows "build" too, to upgrade it. Each a pixel
+## What a room's icon offers: a damaged room or the stairs to build, an empty room to give a job,
+## the Reception's crest when the guild can rank up; a room with a next tier its rank allows shows
+## "build" too, to upgrade it. Each a pixel
 ## image, a row of characters per line, coloured by ICON_COLORS; "." is see-through.
 const ICONS: Dictionary[String, PackedStringArray] = {
 	"build": [
@@ -291,24 +289,6 @@ const ICONS: Dictionary[String, PackedStringArray] = {
 		"......oooo......",
 		"................",
 	],
-	"collect": [
-		".......oo.......",
-		"....oooddooo....",
-		"...oddddddddo...",
-		"..oddggggggddo..",
-		".oddgglgggggddo.",
-		".odgglgggggggdo.",
-		".odgglgggggggdo.",
-		"oddgglgggggggddo",
-		"oddgglgggggggddo",
-		".odggggggggggdo.",
-		".odggggggggggdo.",
-		".oddggggggggddo.",
-		"..oddggggggddo..",
-		"...oddddddddo...",
-		"....oooddooo....",
-		".......oo.......",
-	],
 	"crest": [
 		"................",
 		"..oooooooooooo..",
@@ -333,8 +313,6 @@ const ICON_COLORS: Dictionary[String, Color] = {
 	"h": Color("#cfc8dc"),
 	"w": Color("#b07a42"),
 	"g": Color("#f2c14e"),
-	"d": Color("#c48a1e"),
-	"l": Color("#fbe3a0"),
 }
 ## How many screen pixels an icon's pixel takes; a whole number keeps its pixels square and sharp.
 const ICON_SCALE: int = 6
@@ -618,14 +596,6 @@ func _show_room(room: Room, slot: String, state: Hall.State, hall: Hall, now: in
 				# Being upgraded: it stays in use, with the builder's bar.
 				room.bar.theme_type_variation = &"PlanBar"
 				building = true
-			elif type == "tavern":
-				# A Tavern with gold offers collecting before upgrading.
-				var held := hall.tavern_gold(slot, now)
-				room.bar.theme_type_variation = &"GoldBar"
-				room.bar.max_value = hall.tavern_cap(slot, now)
-				room.bar.value = held
-				if held > 0:
-					kind = "collect"
 			# Short gold or a busy builder still shows it, and the card says why.
 			if kind.is_empty() and offers_upgrade(hall, slot, now):
 				kind = "upgrade"
@@ -652,7 +622,7 @@ func _show_room(room: Room, slot: String, state: Hall.State, hall: Hall, now: in
 	if building:
 		room.bar.max_value = hall.job_seconds()
 		room.bar.value = room.bar.max_value - hall.seconds_left(now)
-	room.bar.visible = building or (state == Hall.State.CONVERTED and type == "tavern")
+	room.bar.visible = building
 	if kind != room.kind:
 		room.kind = kind
 		room.icon.texture = _icons.get(kind)
@@ -668,8 +638,6 @@ func _show_room(room: Room, slot: String, state: Hall.State, hall: Hall, now: in
 				room.action = storeroom_pressed.emit.bind(slot)
 			"job":
 				room.action = job_pressed.emit.bind(slot)
-			"collect":
-				room.action = collect_pressed.emit.bind(slot)
 			_:
 				room.action = Callable()
 	if furniture != room.furniture:

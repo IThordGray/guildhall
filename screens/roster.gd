@@ -16,8 +16,6 @@ signal accept_pressed
 signal turn_away_pressed
 ## The player asked to swap the walk-in for someone in the guild, every bed being taken.
 signal swap_pressed
-## The player rolled a new name for the party with id `party` (Parties).
-signal reroll_pressed(party: String)
 ## The player typed `typed` as the name of the party with id `party`.
 signal name_typed(party: String, typed: String)
 
@@ -39,9 +37,8 @@ const SMALL_BUTTON_PX: int = 88
 const DISABLED_ROW_TINT: Color = Color(1, 1, 1, 0.4)
 ## How tall the free-beds line under the rows is: the design's 40 dp.
 const FREE_ROW_HEIGHT_PX: int = 110
-## The size of a party's name in its card's header, and how much of the dice button the die fills.
+## The size of a party's name in its card's header.
 const PARTY_NAME_FONT_PX: int = 39
-const DIE_SHARE: float = 0.5
 ## As wide as QuestBoard's face token, so the free-beds "+" sits under the faces.
 const FACE_COLUMN_PX: int = 80
 ## Who a visitor is, beside the candidates' slots: the walk-in, or nobody.
@@ -224,8 +221,8 @@ func _row(adventurer: String, adventurers: Adventurers) -> Button:
 
 
 # A party card's header, its name filled in by show_dispatch: the name, a tap on which swaps it for
-# a field to type a new one in, kept on Enter or once the field loses focus; the dice that roll a
-# new name; and the party's rank badge.
+# a field to type a new one in, kept on Enter or once the field loses focus; and the party's rank
+# badge.
 func _party_header(party: String) -> MarginContainer:
 	var name_button := Button.new()
 	name_button.flat = true
@@ -251,19 +248,13 @@ func _party_header(party: String) -> MarginContainer:
 		field.visible = false
 		name_button.visible = true
 		name_typed.emit(party, field.text))
-	var dice := Button.new()
-	dice.theme_type_variation = &"OutlineButton"
-	dice.custom_minimum_size = Vector2.ONE * SMALL_BUTTON_PX
-	dice.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	dice.draw.connect(_draw_die.bind(dice))
-	dice.pressed.connect(reroll_pressed.emit.bind(party))
 	var rank := QuestBoard.chip("", &"Pill")
 	rank.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_names[party] = name_button
 	_ranks[party] = rank
 	var line := HBoxContainer.new()
 	line.add_theme_constant_override("separation", 16)
-	for part: Control in [name_button, field, rank, dice]:
+	for part: Control in [name_button, field, rank]:
 		line.add_child(part)
 	var header := MarginContainer.new()
 	header.custom_minimum_size.y = FREE_ROW_HEIGHT_PX
@@ -271,16 +262,6 @@ func _party_header(party: String) -> MarginContainer:
 	header.add_theme_constant_override("margin_right", ROW_INSET_RIGHT_PX)
 	header.add_child(line)
 	return header
-
-
-# A die's five face on `dice`: a rounded square with a pip in each corner and one in the middle.
-static func _draw_die(dice: Button) -> void:
-	var colour := dice.get_theme_color(&"font_color")
-	var side := dice.size.y * DIE_SHARE
-	var face := Rect2(dice.size / 2 - Vector2.ONE * side / 2, Vector2.ONE * side)
-	dice.draw_rect(face, colour, false, 3.0)
-	for at: Vector2 in [Vector2(0.25, 0.25), Vector2(0.75, 0.25), Vector2(0.5, 0.5), Vector2(0.25, 0.75), Vector2(0.75, 0.75)]:
-		dice.draw_circle(face.position + at * side, side / 11, colour)
 
 
 # The quiet line kept after the cards, whatever the roster: "+  N beds free", not tappable.

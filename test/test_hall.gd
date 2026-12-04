@@ -1,6 +1,7 @@
 extends GutTest
 
 const Fixtures := preload("res://test/fixtures.gd")
+const MainScript: GDScript = preload("res://main.gd")
 
 const SAVE_PATH: String = "user://test_hall_save.cfg"
 ## The story quests done once The sealed gate is, which ranking up to E needs.
@@ -38,7 +39,7 @@ func test_a_new_game_is_a_rank_f_guild_with_three_rooms_bram_and_tobin_100_gold_
 	# The first restoration is affordable at once.
 	assert_eq(hall.next_restore(), {"gold": 60, "seconds": 1})
 	assert_eq(hall.refusal("side_left", gold, 1_000), "")
-	assert_eq(hall.beds(1_000), 2)
+	assert_eq(hall.beds(1_000), 4)
 	# As the game takes them from the hall: one candidate slot, two board slots, a stash of six.
 	var recruits := Recruits.load_or_start(SAVE_PATH)
 	recruits.reception_slots = hall.reception("candidate_slots")
@@ -243,7 +244,7 @@ func test_the_convert_choices_are_every_room_type_each_60_gold_but_a_bunk_room_3
 	assert_eq(Hall.ROOM_TYPES["bunk_room"]["name"], "Bunk room")
 	assert_eq(Hall.ROOM_TYPES["bunk_room"]["blurb"], "2 more beds")
 	assert_eq(Hall.ROOM_TYPES["tavern"]["name"], "Tavern")
-	assert_eq(Hall.ROOM_TYPES["tavern"]["blurb"], "earns gold while you're away")
+	assert_eq(Hall.ROOM_TYPES["tavern"]["blurb"], "earns 10 g an hour")
 	assert_eq(Hall.ROOM_TYPES["training_room"]["name"], "Training room")
 	assert_eq(Hall.ROOM_TYPES["training_room"]["blurb"], "trains one adventurer at a time")
 	for type: String in Hall.ROOM_TYPES:
@@ -251,19 +252,19 @@ func test_the_convert_choices_are_every_room_type_each_60_gold_but_a_bunk_room_3
 		assert_eq(Hall.ROOM_TYPES[type]["seconds"], 2, type)
 
 
-func test_a_new_guild_has_2_beds_and_a_bunk_room_makes_4_and_a_common_room_2_candidate_slots() -> void:
+func test_a_new_guild_has_4_beds_and_a_bunk_room_makes_6_and_a_common_room_2_candidate_slots() -> void:
 	var gold := Gold.new(1_000)
 	var hall := Hall.new(1_000)
 	assert_true(hall.restore("side_left", gold, 1_000))
 	assert_true(hall.restore("back_left", gold, 1_030))
 	hall.checkpoint(1_150)
-	assert_eq(hall.beds(1_150), 2)
+	assert_eq(hall.beds(1_150), 4)
 	assert_true(hall.convert_room("side_left", "bunk_room", gold, 1_150))
-	assert_eq(hall.beds(1_151), 2)
-	assert_eq(hall.beds(1_152), 4)
+	assert_eq(hall.beds(1_151), 4)
+	assert_eq(hall.beds(1_152), 6)
 	assert_true(hall.convert_room("back_left", "common_room", gold, 1_152))
 	hall.checkpoint(1_154)
-	assert_eq(hall.beds(1_154), 4)
+	assert_eq(hall.beds(1_154), 6)
 	# The Common room's slot comes on top of the Reception's one.
 	var recruits := Recruits.new()
 	recruits.reception_slots = hall.reception("candidate_slots")
@@ -273,6 +274,25 @@ func test_a_new_guild_has_2_beds_and_a_bunk_room_makes_4_and_a_common_room_2_can
 	recruits.refill(adventurers, 1_154, PackedInt64Array([hall.first_done_at("common_room")]))
 	assert_eq(recruits.candidates.size(), 2)
 	assert_false(recruits.candidates[1].is_empty())
+
+
+func test_a_new_game_has_room_for_4_adventurers_so_two_hires_join_bram_and_tobin_and_a_third_is_refused() -> void:
+	var hall := Hall.load_or_start(SAVE_PATH, 1_000)
+	var dispatch := Dispatch.load_or_start(SAVE_PATH, 1_000)
+	var gold := Gold.new(10_000)
+	var recruits := Recruits.new()
+	recruits.reception_slots = hall.reception("candidate_slots")
+	var at := 1_000
+	while dispatch.adventurers.roster.size() < 4:
+		at += 100_000
+		recruits.refill(dispatch.adventurers, at)
+		assert_true(recruits.hire(0, dispatch.adventurers, gold, hall.beds(at), at), str(at))
+	assert_eq(dispatch.adventurers.roster.size(), 4)
+	at += 100_000
+	recruits.refill(dispatch.adventurers, at)
+	assert_false(recruits.candidates[0].is_empty())
+	assert_false(recruits.hire(0, dispatch.adventurers, gold, hall.beds(at), at))
+	assert_eq(dispatch.adventurers.roster.size(), 4)
 
 
 func test_a_six_room_hall_has_4_beds_and_each_finished_bunk_room_adds_2_with_no_cap() -> void:
@@ -552,126 +572,64 @@ func _hall_with_tavern(slot: String, gold: Gold) -> Hall:
 	return hall
 
 
-func test_a_tavern_holds_no_gold_until_its_conversion_finishes() -> void:
-	var hall := _hall_with_tavern("back_left", Gold.new(1_000))
-	assert_eq(hall.tavern_gold("back_left", 1_200), 0)
-	assert_eq(hall.tavern_gold("back_left", 1_201), 0)
-	assert_eq(hall.tavern_gold("back_left", 1_202), 0)
-	assert_eq(hall.tavern_gold("back_left", 1_205), 1)
-
-
-func test_a_finished_tavern_fills_with_20_gold_a_minute_from_when_it_finished() -> void:
-	var hall := _hall_with_tavern("back_left", Gold.new(1_000))
-	assert_eq(hall.tavern_gold("back_left", 1_202 + 60), 20)
-	assert_eq(hall.tavern_gold("back_left", 1_202 + 51), 17)
-	hall.checkpoint(1_202 + 51)
-	assert_eq(hall.tavern_gold("back_left", 1_202 + 51), 17)
-	assert_eq(hall.tavern_gold("back_left", 1_202 + 90), 30)
-	# Other rooms hold none.
-	assert_eq(hall.tavern_gold("reception", 1_202 + 90), 0)
-
-
-func test_a_tavern_stops_filling_at_40_gold() -> void:
-	var hall := _hall_with_tavern("back_left", Gold.new(1_000))
-	assert_eq(hall.tavern_gold("back_left", 1_202 + 117), 39)
-	assert_eq(hall.tavern_gold("back_left", 1_202 + 120), 40)
-	assert_eq(hall.tavern_gold("back_left", 1_202 + 123), 40)
-	assert_eq(hall.tavern_gold("back_left", 1_202 + 24 * 3_600), 40)
-
-
-func test_collecting_moves_exactly_the_tavern_gold_into_gold_and_it_fills_again_from_then() -> void:
+func test_a_tavern_pays_nothing_until_its_conversion_finishes() -> void:
 	var gold := Gold.new(1_000)
 	var hall := _hall_with_tavern("back_left", gold)
+	for at: int in [1_200, 1_201, 1_202, 1_202 + 359]:
+		assert_eq(hall.pay_taverns(gold, at), 0, str(at))
 	assert_eq(gold.amount, 880)
-	var at := 1_202 + 51
-	assert_eq(hall.collect("back_left", gold, at), 17)
-	assert_eq(gold.amount, 897)
-	assert_eq(hall.tavern_gold("back_left", at), 0)
-	assert_eq(hall.tavern_gold("back_left", at + 60), 20)
-	assert_eq(hall.tavern_gold("back_left", at + 3_600), 40)
+	# 10 gold an hour: the first gold six minutes after it finished.
+	assert_eq(hall.pay_taverns(gold, 1_202 + 360), 1)
+	assert_eq(gold.amount, 881)
 
 
-func test_collecting_twice_in_a_row_gives_nothing_the_second_time() -> void:
+func test_a_finished_tavern_pays_10_gold_an_hour_straight_into_gold_held_counted_as_earned() -> void:
 	var gold := Gold.new(1_000)
 	var hall := _hall_with_tavern("back_left", gold)
-	assert_eq(hall.collect("back_left", gold, 1_202 + 30), 10)
-	assert_eq(hall.collect("back_left", gold, 1_202 + 30), 0)
+	assert_eq(hall.pay_taverns(gold, 1_202 + 3_600), 10)
 	assert_eq(gold.amount, 890)
-	# Collecting an empty room does not restart its filling.
-	assert_eq(hall.collect("back_left", gold, 1_202 + 30 + 2), 0)
-	assert_eq(hall.tavern_gold("back_left", 1_202 + 30 + 3), 1)
+	assert_eq(gold.earned, 10)
+	# Two and a half hours in all: 25, with no cap.
+	assert_eq(hall.pay_taverns(gold, 1_202 + 9_000), 15)
+	assert_eq(gold.amount, 905)
+	assert_eq(gold.earned, 25)
+	assert_eq(hall.pay_taverns(gold, 1_202 + 9_000), 0)
+	assert_eq(hall.pay_taverns(gold, 1_202 + 100 * 3_600), 1_000 - 25)
+	assert_eq(gold.earned, 1_000)
 
 
-func test_a_tavern_finished_since_the_last_checkpoint_can_be_collected() -> void:
-	var gold := Gold.new(1_000)
-	var hall := _hall_with_tavern("back_left", gold)
-	assert_eq(hall.collect("back_left", gold, 1_202 + 15), 5)
-	assert_eq(gold.amount, 885)
-	assert_eq(hall.tavern_gold("back_left", 1_202 + 15 + 60), 20)
-
-
-func test_two_taverns_fill_and_are_collected_each_on_their_own() -> void:
+func test_two_taverns_pay_together_with_no_part_rounded_alone() -> void:
 	var gold := Gold.new(1_000)
 	var hall := _hall_with_tavern("back_left", gold)
 	hall.checkpoint(1_202)
 	assert_true(hall.restore("back_right", gold, 1_202))
 	hall.checkpoint(1_206)
-	# A second Tavern, as a save from before rooms were unique can hold.
+	# A second Tavern, as a save from before rooms were unique can hold, finished nine seconds after.
 	hall.converted["back_right"] = {"type": "tavern", "done_at": 1_211}
-	# The second finishes at 1_211, nine seconds after the first.
-	var at := 1_211 + 30
-	assert_eq(hall.tavern_gold("back_left", at), 13)
-	assert_eq(hall.tavern_gold("back_right", at), 10)
 	var before := gold.amount
-	assert_eq(hall.collect("back_left", gold, at), 13)
-	assert_eq(hall.tavern_gold("back_left", at), 0)
-	assert_eq(hall.tavern_gold("back_right", at), 10)
-	assert_eq(hall.tavern_gold("back_right", at + 3), 11)
-	assert_eq(hall.tavern_gold("back_left", at + 3), 1)
-	assert_eq(gold.amount, before + 13)
+	# 2_009 s and 2_000 s at 10 an hour: 5.58 and 5.56, 11 together.
+	assert_eq(hall.pay_taverns(gold, 1_211 + 2_000), 11)
+	assert_eq(gold.amount, before + 11)
 
 
-func test_a_clock_set_back_neither_removes_nor_adds_tavern_gold() -> void:
+func test_a_clock_set_back_neither_removes_nor_adds_tavern_pay() -> void:
 	var gold := Gold.new(1_000)
 	var hall := _hall_with_tavern("back_left", gold)
-	hall.checkpoint(1_202 + 60)
-	assert_eq(hall.tavern_gold("back_left", 1_202 + 60), 20)
+	hall.checkpoint(1_202 + 3_600)
+	assert_eq(hall.pay_taverns(gold, 1_202 + 3_600), 10)
 	hall.checkpoint(500)
-	assert_eq(hall.tavern_gold("back_left", 500), 20)
-	assert_eq(hall.tavern_gold("back_left", 1_202 + 63), 21)
-
-	assert_eq(hall.collect("back_left", gold, 1_202 + 63), 21)
-	hall.checkpoint(500)
-	assert_eq(hall.tavern_gold("back_left", 500), 0)
-	assert_eq(hall.collect("back_left", gold, 500), 0)
-	assert_eq(hall.tavern_gold("back_left", 1_202 + 66), 1)
-	# Collected while the clock is set back, it starts filling again from the latest time seen.
-	hall.checkpoint(1_202 + 75)
-	assert_eq(hall.collect("back_left", gold, 500), 4)
-	assert_eq(hall.tavern_gold("back_left", 1_202 + 75), 0)
-	assert_eq(gold.amount, 880 + 21 + 4)
+	assert_eq(hall.pay_taverns(gold, 500), 0)
+	assert_eq(gold.amount, 890)
+	assert_eq(hall.pay_taverns(gold, 1_202 + 3_600 + 359), 0)
+	assert_eq(hall.pay_taverns(gold, 1_202 + 3_600 + 360), 1)
+	assert_eq(gold.amount, 891)
 
 
-func test_one_read_after_an_absence_equals_reading_every_second() -> void:
-	var away := _hall_with_tavern("back_left", Gold.new(1_000))
-	var watched := _hall_with_tavern("back_left", Gold.new(1_000))
-	var seen := 0
-	for now: int in range(1_200, 1_202 + 100 + 1):
-		watched.checkpoint(now)
-		seen = watched.tavern_gold("back_left", now)
-	assert_eq(seen, 33)
-	assert_eq(away.tavern_gold("back_left", 1_202 + 100), 33)
-	var gold := Gold.new(0)
-	assert_eq(away.collect("back_left", gold, 1_202 + 100), 33)
-	assert_eq(watched.collect("back_left", gold, 1_202 + 100), 33)
-	assert_eq(gold.amount, 66)
-
-
-func test_a_tavern_amount_and_collected_at_survive_save_and_load() -> void:
+func test_the_tavern_gold_paid_survives_save_and_load_so_nothing_is_paid_twice() -> void:
 	var gold := Gold.new(1_000)
 	var hall := _hall_with_tavern("back_left", gold)
-	assert_eq(hall.collect("back_left", gold, 1_202 + 30), 10)
-	hall.checkpoint(1_202 + 75)
+	hall.checkpoint(1_202 + 3_600)
+	assert_eq(hall.pay_taverns(gold, 1_202 + 3_600), 10)
 	var file := ConfigFile.new()
 	gold.write(file)
 	hall.write(file)
@@ -681,13 +639,12 @@ func test_a_tavern_amount_and_collected_at_survive_save_and_load() -> void:
 	var loaded_gold := Gold.load_or_start(SAVE_PATH)
 	assert_eq(loaded_gold.amount, 890)
 	assert_eq(loaded.room_type("back_left"), "tavern")
-	assert_eq(loaded.tavern_gold("back_left", 1_202 + 75), 15)
-	assert_eq(loaded.tavern_gold("back_left", 1_202 + 78), 16)
-	assert_eq(loaded.collect("back_left", loaded_gold, 1_202 + 78), 16)
-	assert_eq(loaded_gold.amount, 906)
+	assert_eq(loaded.pay_taverns(loaded_gold, 1_202 + 3_600), 0)
+	assert_eq(loaded.pay_taverns(loaded_gold, 1_202 + 7_200), 10)
+	assert_eq(loaded_gold.amount, 900)
 
 
-func test_an_old_save_loads_with_no_tavern_and_its_rooms_hold_no_gold() -> void:
+func test_an_old_save_loads_with_no_tavern_and_pays_nothing_until_one_is_built() -> void:
 	var file := ConfigFile.new()
 	file.set_value("gold", "saved", 300)
 	file.set_value("hall", "restored", PackedStringArray(["back_left", "side_left"]))
@@ -699,14 +656,42 @@ func test_an_old_save_loads_with_no_tavern_and_its_rooms_hold_no_gold() -> void:
 	var hall := Hall.load_or_start(SAVE_PATH, 2_000)
 	assert_eq(hall.room_type("back_left"), "infirmary")
 	assert_eq(hall.rooms_done("tavern", 99_999), 0)
-	for slot: String in ["back_left", "side_left", "reception"]:
-		assert_eq(hall.tavern_gold(slot, 99_999), 0, slot)
-		assert_eq(hall.collect(slot, gold, 99_999), 0, slot)
+	assert_eq(hall.pay_taverns(gold, 99_999), 0)
 	assert_eq(gold.amount, 300)
 	# A Tavern needs rank D, which the guild reaches later.
 	hall.rank = "D"
 	assert_true(hall.convert_room("side_left", "tavern", gold, 2_000))
-	assert_eq(hall.tavern_gold("side_left", 2_002 + 60), 20)
+	assert_eq(hall.pay_taverns(gold, 2_002 + 3_600), 10)
+
+
+func test_in_the_game_a_finished_tavern_pays_into_gold_held_at_the_next_checkpoint_with_no_collect_icon_or_bar() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 128
+	add_child_autofree(layer)
+	MainScript.set("save_path", SAVE_PATH)
+	DirAccess.remove_absolute(SAVE_PATH)
+	var main := (load("res://main.tscn") as PackedScene).instantiate() as Control
+	layer.add_child(main)
+	(main.get_node("Start/Menu/Choices/NewGame") as Button).pressed.emit()
+	var start: int = main.call("_now")
+	var hall := main.get("_hall") as Hall
+	var gold := main.get("_gold") as Gold
+	hall.restored.append("side_left")
+	hall.converted["side_left"] = {"type": "tavern", "done_at": start}
+	var held := gold.amount
+	var earned := gold.earned
+	# Two and a half hours on, one tick.
+	main.set("_clock", GameClock.new(start + 9_000 - Time.get_unix_time_from_system()))
+	(main.get_node("Tick") as Timer).timeout.emit()
+	assert_eq(gold.amount, held + 25)
+	assert_eq(gold.earned, earned + 25)
+	var room: Control = (main.get_node("Body/HallView") as HallView)._rooms["side_left"]
+	assert_true(room.visible)
+	assert_eq(room.title.text, "Tavern")
+	assert_false(room.icon.visible)
+	assert_false(room.bar.visible)
+	main.free()
+	MainScript.set("save_path", "user://save.cfg")
 
 
 func test_extending_is_refused_at_rank_f_with_nothing_changed() -> void:
@@ -837,8 +822,7 @@ func test_a_bunk_room_quest_hall_and_tavern_on_the_first_floor_count_as_on_the_g
 	assert_eq(hall.rooms_done("quest_hall", 2_220), 1)
 	assert_eq(hall.converted["upper_sw"], {"type": "quest_hall", "done_at": 2_162})
 	assert_eq(hall.state("upper_se", 2_280), Hall.State.CONVERTED)
-	assert_eq(hall.tavern_gold("upper_se", 2_222 + 30), 10)
-	assert_eq(hall.collect("upper_se", gold, 2_222 + 30), 10)
+	assert_eq(hall.pay_taverns(gold, 2_222 + 3_600), 10)
 	assert_eq(gold.amount, 2_000 - 240 - 400 - 30 - 2 * 60 + 10)
 
 
@@ -969,7 +953,7 @@ func _save_from_before_guild_ranks() -> void:
 	assert_eq(file.save(SAVE_PATH), OK)
 
 
-func test_a_save_from_before_guild_ranks_loads_unchanged_with_its_capacity_and_its_tavern_still_fills() -> void:
+func test_a_save_from_before_guild_ranks_loads_unchanged_with_its_capacity_and_its_tavern_still_pays() -> void:
 	_save_from_before_guild_ranks()
 	var hall := Hall.load_or_start(SAVE_PATH, 2_000)
 	var dispatch := Dispatch.load_or_start(SAVE_PATH, 2_000)
@@ -1005,12 +989,10 @@ func test_a_save_from_before_guild_ranks_loads_unchanged_with_its_capacity_and_i
 	assert_eq(board.slots.size(), 4)
 	recruits.refill(dispatch.adventurers, 2_000, PackedInt64Array([2_000]))
 	assert_eq(recruits.candidates.size(), 3)
-	# The Tavern a rank-F guild could not build now still fills, up to its cap.
-	assert_eq(hall.tavern_gold("back_left", 1_200), 33)
-	assert_eq(hall.tavern_gold("back_left", 2_000), 40)
+	# The Tavern a rank-F guild could not build now still pays: from 1_100, an hour later 10.
 	var gold := Gold.load_or_start(SAVE_PATH)
-	assert_eq(hall.collect("back_left", gold, 2_000), 40)
-	assert_eq(gold.amount, 540)
+	assert_eq(hall.pay_taverns(gold, 4_700), 10)
+	assert_eq(gold.amount, 510)
 
 
 func test_a_new_game_survives_save_and_load() -> void:
@@ -1033,7 +1015,7 @@ func test_a_new_game_survives_save_and_load() -> void:
 		assert_eq(loaded.state(slot, 1_000), hall.state(slot, 1_000), slot)
 	for capacity: String in ["beds", "candidate_slots", "board_slots", "stash"]:
 		assert_eq(loaded.reception(capacity), hall.reception(capacity), capacity)
-	assert_eq(loaded.reception("beds"), 2)
+	assert_eq(loaded.reception("beds"), 4)
 	assert_eq(Gold.load_or_start(SAVE_PATH).amount, 40)
 	var loaded_dispatch := Dispatch.load_or_start(SAVE_PATH, 1_000)
 	assert_eq(loaded_dispatch.adventurers.roster, dispatch.adventurers.roster)
@@ -1081,8 +1063,8 @@ func test_one_checkpoint_after_an_absence_in_a_new_game_equals_checkpointing_eve
 	var watched := _new_game_played(1)
 	var away := _new_game_played(0)
 	assert_eq(away, watched)
-	# The candidate's slot refilled 60 seconds after the hire, and the Bunk room gave the bed.
-	assert_eq(away[2], 4)
+	# The candidate's slot refilled 60 seconds after the hire, and the Bunk room added two beds.
+	assert_eq(away[2], 6)
 	assert_eq(away[7].size(), 3)
 	assert_false(away[5][0].is_empty())
 
@@ -1187,8 +1169,8 @@ func test_a_finished_bunk_room_upgrades_to_tier_2_then_3_paid_at_the_start_and_i
 	var gold := Gold.new(500)
 	var hall := _hall_with_bunk_room(gold)
 	assert_eq(gold.amount, 350)
-	# The Reception's 2 beds and the Bunk room's.
-	assert_eq(hall.beds(1_005), 4)
+	# The Reception's 4 beds and the Bunk room's.
+	assert_eq(hall.beds(1_005), 6)
 	assert_eq(hall.upgrade_refusal("side_left", gold, 1_005), "")
 	assert_true(hall.upgrade("side_left", gold, 1_005))
 	assert_eq(gold.amount, 290)
@@ -1196,17 +1178,17 @@ func test_a_finished_bunk_room_upgrades_to_tier_2_then_3_paid_at_the_start_and_i
 	# Still a Bunk room in use while the builder works on it.
 	assert_eq(hall.state("side_left", 1_006), Hall.State.CONVERTED)
 	assert_eq(hall.room_type("side_left"), "bunk_room")
-	assert_eq(hall.beds(1_008), 4)
-	assert_eq(hall.beds(1_009), 6)
+	assert_eq(hall.beds(1_008), 6)
+	assert_eq(hall.beds(1_009), 8)
 	hall.checkpoint(1_009)
 	assert_eq(hall.tier("side_left", 1_009), 2)
-	assert_eq(hall.beds(1_009), 6)
+	assert_eq(hall.beds(1_009), 8)
 	assert_true(hall.upgrade("side_left", gold, 1_009))
 	assert_eq(gold.amount, 170)
 	assert_eq(hall.seconds_left(1_009), 10)
-	assert_eq(hall.beds(1_018), 6)
+	assert_eq(hall.beds(1_018), 8)
 	# Finished, not yet checkpointed: the beds and the tier count already.
-	assert_eq(hall.beds(1_019), 10)
+	assert_eq(hall.beds(1_019), 12)
 	assert_eq(hall.tier("side_left", 1_019), 3)
 	assert_eq(hall.upgrade_refusal("side_left", gold, 1_019), "Highest tier")
 	assert_false(hall.upgrade("side_left", gold, 1_019))
@@ -1215,7 +1197,7 @@ func test_a_finished_bunk_room_upgrades_to_tier_2_then_3_paid_at_the_start_and_i
 	assert_false(hall.upgrade("side_left", gold, 1_019))
 	assert_eq(gold.amount, 170)
 	assert_eq(hall.building, "")
-	assert_eq(hall.beds(1_019), 10)
+	assert_eq(hall.beds(1_019), 12)
 
 
 func test_every_upgrade_refusal_changes_nothing_builder_busy_short_gold_highest_tier_and_not_upgradable() -> void:
@@ -1240,7 +1222,7 @@ func test_every_upgrade_refusal_changes_nothing_builder_busy_short_gold_highest_
 	assert_true(hall.upgrade("side_left", gold, 1_011))
 	hall.checkpoint(1_021)
 	_assert_upgrade_refused(hall, "side_left", gold, 1_021, "Highest tier")
-	assert_eq(hall.beds(1_021), 10)
+	assert_eq(hall.beds(1_021), 12)
 
 
 # Asserts upgrading `slot` at `now` is refused for `reason`, and that trying leaves the gold, the
@@ -1265,20 +1247,20 @@ func test_a_bunk_rooms_tier_and_an_upgrade_under_way_survive_save_and_load() -> 
 
 	var loaded := Hall.load_or_start(SAVE_PATH, 99_999)
 	assert_eq(loaded.tier("side_left", 1_012), 2)
-	assert_eq(loaded.beds(1_012), 6)
+	assert_eq(loaded.beds(1_012), 8)
 	assert_eq(loaded.building, "side_left")
 	assert_eq(loaded.seconds_left(1_012), 7)
 	assert_eq(loaded.state("side_left", 1_012), Hall.State.CONVERTED)
 	assert_eq(loaded.upgrade_refusal("side_left", Gold.new(1_000), 1_012), "Builder busy")
-	assert_eq(loaded.beds(1_018), 6)
-	assert_eq(loaded.beds(1_019), 10)
+	assert_eq(loaded.beds(1_018), 8)
+	assert_eq(loaded.beds(1_019), 12)
 	loaded.checkpoint(1_019)
 	file = ConfigFile.new()
 	loaded.write(file)
 	assert_eq(file.save(SAVE_PATH), OK)
 	var reloaded := Hall.load_or_start(SAVE_PATH, 99_999)
 	assert_eq(reloaded.tier("side_left", 1_019), 3)
-	assert_eq(reloaded.beds(1_019), 10)
+	assert_eq(reloaded.beds(1_019), 12)
 	assert_eq(reloaded.building, "")
 	assert_eq(reloaded.upgrade_refusal("side_left", Gold.new(1_000), 1_019), "Highest tier")
 
@@ -1298,17 +1280,17 @@ func test_a_save_without_tiers_loads_its_bunk_rooms_at_tier_1_with_the_same_beds
 
 	var hall := Hall.load_or_start(SAVE_PATH, 2_000)
 	assert_eq(hall.tier("side_left", 1_201), 1)
-	assert_eq(hall.beds(1_201), 4)
+	assert_eq(hall.beds(1_201), 6)
 	assert_eq(hall.state("back_left", 1_201), Hall.State.CONVERTING)
 	assert_eq(hall.state("back_left", 1_202), Hall.State.CONVERTED)
 	hall.checkpoint(1_202)
 	assert_eq(hall.room_type("back_left"), "common_room")
 	assert_eq(hall.tier("side_left", 1_202), 1)
-	assert_eq(hall.beds(1_202), 4)
+	assert_eq(hall.beds(1_202), 6)
 	var gold := Gold.new(60)
 	assert_true(hall.upgrade("side_left", gold, 1_202))
 	assert_eq(gold.amount, 0)
-	assert_eq(hall.beds(1_206), 6)
+	assert_eq(hall.beds(1_206), 8)
 
 
 func test_on_the_hall_an_upgradable_bunk_rooms_icon_opens_the_confirm_card_and_confirming_starts_the_upgrade() -> void:
@@ -1511,8 +1493,8 @@ func test_ranking_up_pays_150_sets_rank_e_records_when_and_grows_the_wing_damage
 		assert_eq(hall.state(slot, 1_020), Hall.State.DAMAGED, slot)
 	assert_eq(hall.state("upper_nw", 1_020), Hall.State.UNBUILT)
 	# The Reception gives what it gave at rank F.
-	assert_eq(hall.beds(1_020), 4)
-	assert_eq([hall.reception("beds"), hall.reception("candidate_slots"), hall.reception("board_slots"), hall.reception("stash")], [2, 1, 2, 6])
+	assert_eq(hall.beds(1_020), 6)
+	assert_eq([hall.reception("beds"), hall.reception("candidate_slots"), hall.reception("board_slots"), hall.reception("stash")], [4, 1, 2, 6])
 	# The game's third, fourth and fifth restores.
 	var restoring := Gold.new(620)
 	assert_eq(hall.next_restore(), {"gold": 120, "seconds": 4})

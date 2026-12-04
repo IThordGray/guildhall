@@ -111,21 +111,6 @@ func test_the_roster_rebuilds_its_cards_only_when_someone_moves_and_shows_a_new_
 	await wait_process_frames(1)
 
 
-func test_a_tap_on_a_partys_dice_asks_for_a_new_name_for_that_party() -> void:
-	var parties := _dispatch.adventurers.parties
-	assert_true(parties.move("ilse", Parties.NEW_PARTY, _dispatch))
-	var roster := _screen("res://screens/roster.tscn") as Roster
-	roster.show_dispatch(_dispatch, 1_000)
-	var rolled: Array[String] = []
-	roster.reroll_pressed.connect(func(party: String) -> void: rolled.append(party))
-	await wait_process_frames(1)
-	var second := roster.get_node("Scroll/Box/Parties").get_child(1)
-	# The header's buttons: the name, then the dice.
-	var dice := second.get_child(0).find_children("*", "Button", true, false)[1] as Button
-	_tap(_middle_of(dice))
-	assert_eq(rolled, [parties.party_of("ilse")] as Array[String])
-
-
 func test_a_tap_on_a_partys_name_swaps_it_for_a_field_whose_enter_asks_to_keep_what_was_typed() -> void:
 	var roster := _screen("res://screens/roster.tscn") as Roster
 	roster.show_dispatch(_dispatch, 1_000)
@@ -373,6 +358,37 @@ func test_the_order_control_offers_only_the_orders_unlocked_hides_with_neither_a
 	board.show_board(Board.new(), _dispatch, 1_000, true, PackedStringArray(), false, true)
 	for shown: Button in [rest, quests, explore]:
 		assert_true(shown.is_visible_in_tree(), shown.text)
+
+
+func test_in_portrait_each_order_segment_is_a_touch_target_tall_in_a_buttons_font_and_together_they_span_the_party_row() -> void:
+	var board := _screen("res://screens/quest_board.tscn") as QuestBoard
+	# A portrait phone, as main.tscn lays it out.
+	board.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	board.size = Vector2(1080, 1920)
+	board.show_board(Board.new(), _dispatch, 1_000, true, PackedStringArray(), false, true)
+	var plain := Button.new()
+	_layer.add_child(plain)
+	await wait_process_frames(2)
+	var row := board.get_node("Scroll/Box/PartyList").get_child(0) as Control
+	var inside := row.get_global_rect().grow_individual(
+		-row.get_theme_stylebox(&"panel").get_margin(SIDE_LEFT), 0,
+		-row.get_theme_stylebox(&"panel").get_margin(SIDE_RIGHT), 0)
+	var spanned := Rect2()
+	for text: String in ["Rest", "Quests", "Explore"]:
+		var segment := _segment(row, text)
+		assert_true(segment.is_visible_in_tree(), text)
+		# A touch target's 44 dp, on the design's 390-dp-wide phone at 1080 px.
+		assert_gte(segment.get_global_rect().size.y, 44.0 * 1080.0 / 390.0, text)
+		assert_eq(segment.get_theme_font_size(&"font_size"), plain.get_theme_font_size(&"font_size"), text)
+		spanned = segment.get_global_rect() if spanned.size == Vector2.ZERO else spanned.merge(segment.get_global_rect())
+	# The bar's border is all that lies between the segments and the row's insides.
+	assert_almost_eq(spanned.position.x, inside.position.x, 8.0)
+	assert_almost_eq(spanned.end.x, inside.end.x, 8.0)
+	# Landscape keeps them at least as tall as they were, 72 px.
+	board.set_landscape(true)
+	await wait_process_frames(2)
+	for text: String in ["Rest", "Quests", "Explore"]:
+		assert_gte(_segment(row, text).get_global_rect().size.y, 72.0, text)
 
 
 # The text of every label in `node` shown on screen, in tree order.

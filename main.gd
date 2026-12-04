@@ -16,10 +16,9 @@ const COLUMN_WIDTH_PX: float = 1100.0
 ## In landscape, the share of the body's width the quest board or the labyrinth takes; the party
 ## picker has the rest.
 const BOARD_SHARE: float = 0.42
-## How long the "+N" from a collected Tavern or a claimed goal takes to rise to the gold counter and
-## fade.
+## How long the "+N" from a claimed goal takes to rise to the gold counter and fade.
 const COLLECT_SECONDS: float = 0.6
-## How much the gold counter grows when collected gold reaches it.
+## How much the gold counter grows when a claimed goal's gold reaches it.
 const COLLECT_PULSE_SCALE: float = 1.3
 ## What the confirmation sheet asks about when it confirms sending `_leaving` away: dismissing them,
 ## or swapping them for the walk-in.
@@ -129,7 +128,6 @@ func _ready() -> void:
 	_hall_view.restore_pressed.connect(_confirm)
 	_hall_view.job_pressed.connect(_on_job_pressed)
 	_hall_view.send_pressed.connect(_on_go_send)
-	_hall_view.collect_pressed.connect(_on_collect_pressed)
 	_hall_view.extend_pressed.connect(_confirm.bind(Hall.EXTENSION))
 	_hall_view.upgrade_pressed.connect(func(slot: String) -> void:
 		_upgrading = slot
@@ -216,9 +214,6 @@ func _ready() -> void:
 	_roster.accept_pressed.connect(_on_accept_pressed)
 	_roster.turn_away_pressed.connect(_on_turn_away_pressed)
 	_roster.swap_pressed.connect(_on_swap_pressed)
-	_roster.reroll_pressed.connect(func(party: String) -> void:
-		_dispatch.adventurers.parties.reroll(party)
-		_checkpoint(_now()))
 	_roster.name_typed.connect(func(party: String, typed: String) -> void:
 		_dispatch.adventurers.parties.rename(party, typed)
 		_checkpoint(_now()))
@@ -356,6 +351,7 @@ func _on_tick() -> void:
 
 func _checkpoint(now: int) -> void:
 	_hall.checkpoint(now)
+	_hall.pay_taverns(_gold, now)
 	_dispatch.adventurers.gear.stash_cap = _hall.stash_cap(now)
 	# What an old save's adventurers wore beyond their four slots goes to the stash first, a full one
 	# selling the worst as loot does. Only the first checkpoint after loading has any, and the
@@ -526,14 +522,6 @@ func _send_away(now: int) -> void:
 		if _swap_pick.visible:
 			_close_swap_pick()
 	_checkpoint(now)
-
-
-func _on_collect_pressed(slot: String) -> void:
-	var now := _now()
-	var amount := _hall.collect(slot, _gold, now)
-	_checkpoint(now)
-	if amount > 0:
-		_show_collected(amount, _hall_view.room_center(slot))
 
 
 # The checkpoint before brings what the goal counts up to now; the one after shows its reward and
