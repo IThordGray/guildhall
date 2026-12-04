@@ -220,9 +220,15 @@ it merges. Screens and wording live in the code.
   has an item; like Sell, it is not counted as items sold.
 - A quest's XP is the party's total: each member gains the total ÷ party size, rounded down, but at least 1. A
   failed quest pays no gold and a quarter of the XP, at least 1.
-- Anyone can be anything: there are no classes. A challenge tests the party's weighted stats, gear
-  included, and a quest's chance averages its challenges with the weakest counted twice. Gear
-  shapes growth: the stats worn items add grow faster. A title comes from the two highest stats.
+- One class per stat: Strength Fighter, Agility Rogue, Perception Ranger, Mind Mage, Spirit Cleric,
+  Defence Paladin, Endurance Barbarian, Presence Bard, Luck Gambler. An adventurer's class is their
+  highest stat, gear included, a tie going to the stat shown first, so gear can make anyone any
+  class. A challenge tests the party's weighted stats, gear included, and a quest's chance averages
+  its challenges with the weakest counted twice.
+- Growth is the adventurer's own; gear never changes it. Their Potential, the class of their
+  highest growth, shows from the start on the Adventurer screen and the candidate and walk-in
+  sheets. A candidate leans to one class: that stat 7±1 growing at 0.6, one other (never Luck) 5±1
+  at 0.4, the rest 3±1 at 0.28.
 - Spirit and Luck help the whole party: Spirit cuts everyone's damage; Luck brings more and better
   loot, softens a failure and may give a lucky break (the weakest challenge counts as just met),
   all fixed at send. What Luck does is never explained on screen, and a lucky break is never shown.
@@ -234,12 +240,11 @@ it merges. Screens and wording live in the code.
   belt, weapon, off-hand, back, neck); the rest goes to the stash once, at the first check, where a
   full stash sells the worst and counts it. Candidates and the waiting walk-in keep the best for
   each slot and drop the rest.
-- Each adventurer is outfitted toward their own title (the default, its stats fixed when an outfit
-  starts) or any pair or stat title, and any slot can be pinned; both are saved. Outfit (Armory,
+- Each adventurer is outfitted toward one of the 9 classes, their Potential by default, and any slot can be pinned; both are saved. Outfit (Armory,
   shown only when it would change something): everyone who can change gear now, in roster order,
   each unpinned slot in slot order, wears the stash item with the highest score if it beats what
   they wear (empty scores 0, a tie to the earlier stash item), repeated until nothing changes; what
-  is replaced goes to the stash for others. Score = 2 × the item's bonus in the title's stats + 1 ×
+  is replaced goes to the stash for others. Score = 2 × the item's bonus in the class's stat + 1 ×
   its others. Nobody ends with a lower score in any slot. A full-screen preview lists who changes,
   their target, old → new per slot and the stat gains; applying it is the confirmation.
 - Outfit on return comes with the Storeroom's tier 2 (shown once that upgrade has finished; until
