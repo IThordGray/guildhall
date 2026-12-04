@@ -158,7 +158,7 @@ func _show_mark() -> void:
 		_walk_in_card.theme_type_variation = &"RowCardChosen" if _marked_visitor == WALK_IN else &""
 
 
-## `adventurer`'s title, rank and level, in words for the player.
+## `adventurer`'s class, rank and level, in words for the player.
 static func details_line(adventurers: Adventurers, adventurer: String) -> String:
 	return "%s · rank %s · level %d" % [adventurers.title(adventurer), adventurers.roster[adventurer]["rank"], adventurers.levels[adventurer]]
 
@@ -335,7 +335,7 @@ static func adventurer_row(adventurer: String, adventurers: Adventurers) -> Butt
 	return row
 
 
-# One compact card per filled slot of `candidates`, in slot order: the candidate's face, name, title
+# One compact card per filled slot of `candidates`, in slot order: the candidate's face, name, class
 # and rank over their stats, and a hire button; the reason a hire is refused under them. A tap
 # anywhere else on the card opens the candidate.
 func _build_candidates(candidates: Array[Dictionary]) -> void:
@@ -370,7 +370,7 @@ func _build_candidates(candidates: Array[Dictionary]) -> void:
 
 
 # The walk-in's compact card under its section label, like a candidate's: their face in their gear,
-# name, title, rank and level over their stats, with Turn away and Accept or Swap. A tap anywhere
+# name, class, rank and level over their stats, with Turn away and Accept or Swap. A tap anywhere
 # else on the card opens the walk-in.
 func _build_walk_in(walk_in: Dictionary) -> void:
 	_walk_in_shown = walk_in.duplicate()

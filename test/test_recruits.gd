@@ -222,7 +222,7 @@ func test_a_candidate_is_never_named_after_anyone_in_the_guild_or_the_other_cand
 func test_all_nine_of_a_candidates_own_stats_show_before_a_hire_and_are_theirs_after() -> void:
 	var joss := Recruits.candidate_for(0, 1_000_000, PackedStringArray())
 	# Joss's Short sword adds Strength +1, which their own stats leave out.
-	assert_eq(Recruits.stats_line(joss), "Strength 6 · Agility 3 · Perception 3 · Mind 3 · Spirit 2 · Defence 5 · Endurance 4 · Presence 3 · Luck 4")
+	assert_eq(Recruits.stats_line(joss), "Strength 7 · Agility 3 · Perception 3 · Mind 3 · Spirit 2 · Defence 2 · Endurance 6 · Presence 3 · Luck 4")
 	var adventurers := Adventurers.new(EVERYONE)
 	var recruits := _recruits(adventurers)
 	var candidate := recruits.candidates[0]
@@ -324,8 +324,13 @@ func test_a_hired_fighter_can_be_sent_on_a_quest_with_their_sword_counting() -> 
 	assert_eq(dispatch.quest_of(id), "rats")
 
 
-func test_every_candidate_arrives_wearing_a_standard_weapon_fitting_what_they_lean_to() -> void:
-	var titles := {}
+func test_every_candidate_arrives_wearing_the_standard_weapon_closest_to_their_potential() -> void:
+	var closest := {
+		"Fighter": "short_sword", "Rogue": "hunting_bow", "Ranger": "hunting_bow", "Mage": "oak_staff",
+		"Cleric": "bell_mace", "Paladin": "bell_mace", "Barbarian": "short_sword", "Bard": "oak_staff",
+		"Gambler": "hunting_bow",
+	}
+	var potentials := {}
 	for at: int in 2_000:
 		var candidate := Recruits.candidate_for(at % 4, START + at, PackedStringArray())
 		var worn: Dictionary = candidate["worn"]
@@ -333,14 +338,42 @@ func test_every_candidate_arrives_wearing_a_standard_weapon_fitting_what_they_le
 		var weapon: Dictionary = Gear.ITEMS[worn["weapon"]]
 		assert_eq(weapon["slot"], "weapon")
 		assert_eq(weapon["quality"], "Standard")
-		# Their two highest stats of their own are what they lean to; the weapon adds to one.
-		var own: Dictionary = candidate["stats"]
-		var order: Array = Adventurers.STATS.keys()
-		order.sort_custom(func(a: String, b: String) -> bool: return own[a] > own[b])
-		assert_true(weapon["bonus"].has(order[0]) or weapon["bonus"].has(order[1]), str(candidate))
-		titles[Recruits.title(candidate)] = true
-	# Every leaning comes.
-	assert_eq(titles.size(), Recruits.LEANING_WEAPONS.size())
+		var potential := Recruits.potential(candidate)
+		assert_eq(worn["weapon"], closest[potential], str(candidate))
+		potentials[potential] = true
+	# Every class comes as a Potential.
+	assert_eq(potentials.size(), 9)
+
+
+func test_a_candidate_leans_to_one_stat_has_one_other_never_luck_and_the_rest_low() -> void:
+	var leanings := {}
+	var seconds := {}
+	for at: int in 2_000:
+		var candidate := Recruits.candidate_for(at % 4, START + at, PackedStringArray())
+		var growth: Dictionary = candidate["growth"]
+		# Late bloomers are weaker by their own rule.
+		if growth.values().max() > 0.9:
+			continue
+		var by_growth := {0.6: [], 0.4: [], 0.28: []}
+		for stat: String in Adventurers.STATS:
+			assert_has(by_growth, growth[stat], str(candidate))
+			by_growth[growth[stat]].append(stat)
+		assert_eq(by_growth[0.6].size(), 1, str(candidate))
+		assert_eq(by_growth[0.4].size(), 1, str(candidate))
+		var leaning: String = by_growth[0.6][0]
+		var second: String = by_growth[0.4][0]
+		assert_ne(second, "luck", str(candidate))
+		assert_between(int(candidate["stats"][leaning]), 6, 8, str(candidate))
+		assert_between(int(candidate["stats"][second]), 4, 6, str(candidate))
+		for stat: String in by_growth[0.28]:
+			assert_between(int(candidate["stats"][stat]), 2, 4, str(candidate))
+		assert_eq(Recruits.potential(candidate), Adventurers.CLASSES[leaning])
+		leanings[leaning] = true
+		seconds[second] = true
+	# Any stat can be leant to, Luck too, and any but Luck can come second.
+	assert_eq(leanings.size(), 9)
+	assert_eq(seconds.size(), 8)
+	assert_false(seconds.has("luck"))
 
 
 ## Recruits first filled at START, then refilled at `at` with Common rooms finished at `rooms`.
@@ -622,8 +655,8 @@ func test_a_rank_f_candidate_is_drawn_the_same_before_or_after_the_guild_reached
 	joss["who"].erase("face_seed")
 	assert_eq(joss, {
 		"who": {"name": "Joss", "rank": "F"},
-		"stats": {"strength": 6, "agility": 3, "perception": 3, "mind": 3, "spirit": 2, "defence": 5, "endurance": 4, "presence": 3, "luck": 4},
-		"growth": {"strength": 0.6, "agility": 0.25, "perception": 0.25, "mind": 0.25, "spirit": 0.25, "defence": 0.6, "endurance": 0.25, "presence": 0.25, "luck": 0.25},
+		"stats": {"strength": 7, "agility": 3, "perception": 3, "mind": 3, "spirit": 2, "defence": 2, "endurance": 6, "presence": 3, "luck": 4},
+		"growth": {"strength": 0.6, "agility": 0.28, "perception": 0.28, "mind": 0.28, "spirit": 0.28, "defence": 0.28, "endurance": 0.4, "presence": 0.28, "luck": 0.28},
 		"shown": PackedStringArray(["endurance", "defence", "spirit", "perception"]),
 		"worn": {"weapon": "short_sword"},
 	})
@@ -637,20 +670,20 @@ func test_a_rank_f_candidate_is_drawn_the_same_before_or_after_the_guild_reached
 
 
 func test_a_candidates_stats_count_what_they_wear_and_their_health_is_as_an_adventurers_at_their_level() -> void:
-	# Joss: Strength 6 and Defence 5, in a Short sword, Strength +1.
+	# Joss: Strength 7 and Defence 2, in a Short sword, Strength +1.
 	var joss := Recruits.candidate_for(0, 1_000_000, PackedStringArray())
-	assert_eq(Recruits.totals(joss), {"strength": 7, "agility": 3, "perception": 3, "mind": 3, "spirit": 2, "defence": 5, "endurance": 4, "presence": 3, "luck": 4})
-	# 10 + 2 × Defence 5, at level 1.
-	assert_eq(Recruits.max_health(joss), 20)
+	assert_eq(Recruits.totals(joss), {"strength": 8, "agility": 3, "perception": 3, "mind": 3, "spirit": 2, "defence": 2, "endurance": 6, "presence": 3, "luck": 4})
+	# 10 + 2 × Defence 2, at level 1.
+	assert_eq(Recruits.max_health(joss), 14)
 	# Chapel plate's Defence +4 adds 8; two levels past the first add 3 each.
 	joss["worn"]["armour"] = "chapel_plate"
 	joss["level"] = 3
-	assert_eq(Recruits.totals(joss)["defence"], 9)
-	assert_eq(Recruits.max_health(joss), 34)
+	assert_eq(Recruits.totals(joss)["defence"], 6)
+	assert_eq(Recruits.max_health(joss), 28)
 	# Hired, they heal up to the same.
 	var adventurers := Adventurers.new(EVERYONE)
 	Recruits.join(adventurers, "joss", joss)
-	assert_eq(adventurers.max_health("joss"), 34)
+	assert_eq(adventurers.max_health("joss"), 28)
 
 
 func test_a_candidate_saved_with_the_four_old_stats_loads_with_nine_filled_by_their_class_and_their_weapon() -> void:
@@ -675,7 +708,8 @@ func test_a_candidate_saved_with_the_four_old_stats_loads_with_nine_filled_by_th
 	assert_almost_eq(float(corwin["growth"]["defence"]), 0.5, 0.0001)
 	assert_eq(corwin["shown"], PackedStringArray(["defence", "mind"]))
 	assert_eq(corwin["worn"], {"weapon": "bell_mace"})
-	assert_eq(Recruits.title(corwin), "Mystic")
+	# Spirit 7 and the mace's +1.
+	assert_eq(Recruits.title(corwin), "Cleric")
 	assert_string_contains(Recruits.stats_line(corwin), "Defence 5")
 	# The other candidate, saved with nine, is as it was.
 	assert_eq(loaded.candidates[1], recruits.candidates[1])

@@ -83,6 +83,12 @@ theme_type_variation = &"Secondary"
 theme_override_font_sizes/font_size = 33
 text_overrun_behavior = 3
 
+[node name="Potential" type="Label" parent="Box/Scroll/Content/Card/Header/Row/Words"]
+layout_mode = 2
+theme_type_variation = &"Secondary"
+theme_override_font_sizes/font_size = 30
+text_overrun_behavior = 3
+
 [node name="Progress" type="HBoxContainer" parent="Box/Scroll/Content/Card/Header/Row/Words"]
 layout_mode = 2
 theme_override_constants/separation = 8
@@ -286,7 +292,7 @@ color = Color(0.651, 0.5333, 0.8784, 1)
 [node name="KeyText" type="Label" parent="Box/Scroll/Content/Card/Stats/Rows/Line"]
 layout_mode = 2
 theme_type_variation = &"Caption"
-text = "= title"
+text = "= class"
 vertical_alignment = 1
 
 [node name="Grid" type="GridContainer" parent="Box/Scroll/Content/Card/Stats/Rows"]

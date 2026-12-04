@@ -365,6 +365,25 @@ func test_the_adventurer_screen_has_no_level_up_button_and_always_shows_xp_towar
 	assert_true(xp.visible)
 
 
+func test_the_adventurer_screen_and_a_candidates_or_walk_ins_sheet_show_their_class_and_their_potential() -> void:
+	var sheet := _screen("res://screens/adventurer.tscn") as Adventurer
+	var details := sheet.get_node("Box/Scroll/Content/Card/Header/Row/Words/Details") as Label
+	var potential := sheet.get_node("Box/Scroll/Content/Card/Header/Row/Words/Potential") as Label
+	# Bram's gear makes him a Paladin; his growth a Fighter.
+	sheet.show_adventurer("bram", _dispatch, 1, 1_000)
+	assert_eq(details.text, "Paladin · rank F · level 1")
+	assert_true(potential.visible)
+	assert_eq(potential.text, "Potential: Fighter")
+	# Joss leans Strength; given Mind 9 she shows as a Mage, her Potential still a Fighter.
+	var joss := Recruits.candidate_for(0, 1_000_000, PackedStringArray())
+	joss["stats"]["mind"] = 9
+	for walk_in: bool in [false, true]:
+		sheet.show_visitor(joss, walk_in, "", true)
+		assert_eq(details.text, "Mage · rank F · level 1", str(walk_in))
+		assert_true(potential.visible, str(walk_in))
+		assert_eq(potential.text, "Potential: Fighter", str(walk_in))
+
+
 func test_a_roster_row_never_marks_a_level_up() -> void:
 	var roster := _screen("res://screens/roster.tscn") as Roster
 	_dispatch.adventurers.gain_xp("bram", 15)

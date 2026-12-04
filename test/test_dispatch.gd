@@ -197,8 +197,8 @@ func test_from_full_health_a_failed_f_quest_rarely_injures_a_failed_e_quest_ofte
 
 func test_the_roster_has_two_rank_f_adventurers_bram_and_tobin_both_resting_in_a_new_game() -> void:
 	var expected := {
-		"bram": ["Bram", "Fighter", "F"],
-		"tobin": ["Tobin", "Scout", "F"],
+		"bram": ["Bram", "Paladin", "F"],
+		"tobin": ["Tobin", "Ranger", "F"],
 	}
 	var roster := Dispatch.new(1_000).adventurers.roster
 	assert_eq(roster.keys(), expected.keys())
@@ -2111,7 +2111,7 @@ func test_a_save_with_four_old_stats_classes_and_a_party_out_loads_with_nothing_
 	# The mapped stats: Might is Strength, Grit Defence, the rest each starter's own.
 	assert_eq(loaded.adventurers.stats["bram"], {"strength": 7, "agility": 3, "mind": 2, "defence": 8, "perception": 3, "spirit": 3, "endurance": 5, "presence": 3, "luck": 1})
 	assert_eq(loaded.adventurers.stats["maren"]["spirit"], 7)
-	assert_eq(loaded.adventurers.title("bram"), "Fighter")
+	assert_eq(loaded.adventurers.title("bram"), "Paladin")
 	assert_false(loaded.adventurers.roster["bram"].has("class"))
 	# Nothing lost: the party out, the XP the return before gave.
 	assert_eq(loaded.adventurers.xp, dispatch.adventurers.xp)

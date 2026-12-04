@@ -536,7 +536,7 @@ func stop_training(adventurer: String, now: int, max_xp: int = TRAINING_MAX_XP) 
 	return xp
 
 
-## The name of the stat `adventurer` grows fastest in, gear counted (Adventurers.growth_chance),
+## The name of the stat `adventurer` grows fastest in, by their own growth (Adventurers.growth_chance),
 ## ties going to the first in Adventurers.STATS, once they have trained TRAINING_HINT_SECONDS in all
 ## by `now`; "" before. Growth numbers themselves are never shown.
 func training_hint(adventurer: String, now: int) -> String:

@@ -85,8 +85,8 @@ var stash_cap: int = Hall.LAYOUTS[Hall.NEW_LAYOUT]["stash"]
 ## (`fit_to_slots`), until the first checkpoint takes them (`take_left_over`) to put away: the
 ## stash's size is only known then. Not saved.
 var left_over: PackedStringArray = PackedStringArray()
-## The title each adventurer is outfitted toward (Outfit), a key of Adventurers.PAIR_TITLES or a
-## value of Adventurers.STAT_TITLES; missing for their own title.
+## The class each adventurer is outfitted toward (Outfit), a value of Adventurers.CLASSES; missing
+## for their Potential.
 var toward: Dictionary[String, String] = {}
 ## The slots of each adventurer that Outfit leaves alone, keys of SLOTS; missing for none.
 var pins: Dictionary[String, PackedStringArray] = {}
@@ -337,7 +337,7 @@ static func fit_to_slots(worn: Dictionary) -> Dictionary:
 
 
 ## The gear saved at `path`, or nothing worn and an empty stash when the save has none. A save from
-## before Outfit has everyone toward their own title, no pins and Outfit on return off. What a save from before four slots has worn is fitted to them (`fit_to_slots`); the rest is `left_over`.
+## before Outfit has everyone toward their Potential, no pins and Outfit on return off. What a save from before four slots has worn is fitted to them (`fit_to_slots`); the rest is `left_over`.
 static func load_or_start(path: String) -> Gear:
 	var gear := Gear.new()
 	var file := ConfigFile.new()
@@ -346,6 +346,10 @@ static func load_or_start(path: String) -> Gear:
 	gear.worn.assign(file.get_value("gear", "worn"))
 	gear.stash = file.get_value("gear", "stash", PackedStringArray())
 	gear.toward.assign(file.get_value("gear", "toward", {}))
+	# A save from before one class per stat may hold a title that is no class now: Potential instead.
+	for adventurer: String in gear.toward.keys():
+		if gear.toward[adventurer] not in Adventurers.CLASSES.values():
+			gear.toward.erase(adventurer)
 	gear.pins.assign(file.get_value("gear", "pins", {}))
 	gear.outfit_on_return = bool(file.get_value("gear", "outfit_on_return", false))
 	for adventurer: String in gear.worn:

@@ -325,10 +325,10 @@ func test_the_health_of_anyone_by_defence_and_level_is_10_plus_2_per_defence_plu
 	assert_eq(Adventurers.max_health_of(9, 1), Adventurers.new(EVERYONE).max_health("bram"))
 
 
-func test_a_failed_quest_of_a_members_promotion_rank_injures_half_to_three_quarters_with_no_spirit_or_luck() -> void:
+func test_a_failed_quest_of_a_members_promotion_rank_injures_half_to_four_fifths_with_no_spirit_or_luck() -> void:
 	for rank: String in ["E", "D"]:
 		var rates := _injury_rates(rank)
-		assert_between(rates["failed"], 0.5, 0.75, rank)
+		assert_between(rates["failed"], 0.5, 0.8, rank)
 		# Spirit enough to halve the damage, so far fewer come home injured.
 		assert_lt(rates["failed_with_spirit"], rates["failed"] / 2.0, rank)
 		assert_lt(rates["succeeded"], 0.1, rank)
@@ -397,92 +397,84 @@ static func _add_wren(adventurers: Adventurers) -> void:
 	adventurers.add("wren", {"name": "Wren", "rank": "F"}, WREN_STATS, grows)
 
 
-func test_a_title_comes_from_the_two_highest_stats_gear_included() -> void:
+func test_a_class_is_the_class_of_the_highest_stat_gear_included() -> void:
 	var adventurers := Adventurers.new(EVERYONE)
-	assert_eq(adventurers.title("bram"), "Fighter")
-	assert_eq(adventurers.title("ilse"), "Envoy")
-	assert_eq(adventurers.title("tobin"), "Scout")
-	assert_eq(adventurers.title("maren"), "Mystic")
-
-
-func test_two_highest_stats_that_are_no_pair_take_the_highest_ones_own_title() -> void:
-	var adventurers := Adventurers.new(EVERYONE)
+	# Bram's Defence 9 (7, cap +1, shield +1) beats his Strength 7.
+	assert_eq(adventurers.title("bram"), "Paladin")
+	assert_eq(adventurers.title_stat("bram"), "defence")
+	assert_eq(adventurers.title("ilse"), "Mage")
+	# Tobin's Perception 9 (6, bow, hood and quiver +1 each) beats his Agility 8.
+	assert_eq(adventurers.title("tobin"), "Ranger")
+	assert_eq(adventurers.title("maren"), "Cleric")
 	var stats := {}
 	for stat: String in Adventurers.STATS:
 		stats[stat] = 1
 	stats["endurance"] = 9
 	stats["luck"] = 7
 	adventurers.add("wren", {"name": "Wren", "rank": "F"}, stats, stats)
-	assert_eq(adventurers.title("wren"), "Wanderer")
+	assert_eq(adventurers.title("wren"), "Barbarian")
 	adventurers.stats["wren"]["luck"] = 10
 	assert_eq(adventurers.title("wren"), "Gambler")
+	assert_eq(adventurers.title_stat("wren"), "luck")
 
 
-func test_a_tie_goes_to_the_stat_shown_first() -> void:
+func test_changing_gear_can_change_a_class_and_back() -> void:
+	var adventurers := Adventurers.new(EVERYONE)
+	# Without his hood and quiver Tobin's Perception is 7, under his Agility 8: a Rogue.
+	assert_true(adventurers.gear.take_off("tobin", "armour"))
+	assert_true(adventurers.gear.take_off("tobin", "charm"))
+	assert_eq(adventurers.title("tobin"), "Rogue")
+	assert_eq(adventurers.title_stat("tobin"), "agility")
+	# Chapel plate's Defence +4 makes Ilse's Defence 9 over her Mind 9 without her hat: still a Mage,
+	# Mind coming first; the Goblin shield's +3 more makes her a Paladin.
+	for item: String in ["chapel_plate", "goblin_shield"]:
+		adventurers.gear.stow(item)
+	adventurers.gear.wear("ilse", adventurers.gear.stash.find("chapel_plate"))
+	assert_eq(adventurers.stat_total("ilse", "defence"), 9)
+	assert_eq(adventurers.title("ilse"), "Mage")
+	adventurers.gear.wear("ilse", adventurers.gear.stash.find("goblin_shield"))
+	assert_eq(adventurers.title("ilse"), "Paladin")
+	assert_true(adventurers.gear.take_off("ilse", "off_hand"))
+	assert_eq(adventurers.title("ilse"), "Mage")
+
+
+func test_a_class_tie_goes_to_the_stat_shown_first() -> void:
 	var even := {}
 	for stat: String in Adventurers.STATS:
 		even[stat] = 3
-	# Strength and Agility come first.
-	assert_eq(Adventurers.title_of(even), "Duellist")
+	# Strength comes first.
+	assert_eq(Adventurers.title_of(even), "Fighter")
+	assert_eq(Adventurers.top_stat(even), "strength")
 	even["presence"] = 5
-	# Presence, then Strength: no pair.
-	assert_eq(Adventurers.title_of(even), "Herald")
+	assert_eq(Adventurers.title_of(even), "Bard")
 	even["mind"] = 5
-	# Mind before Presence: an Envoy.
-	assert_eq(Adventurers.title_of(even), "Envoy")
-
-
-func test_a_pair_title_is_behind_both_stats_of_its_pair() -> void:
+	# Mind before Presence: a Mage.
+	assert_eq(Adventurers.title_of(even), "Mage")
+	# Wren's Defence 8 makes her a Paladin; the Goblin-slayer blade's Strength +4 ties her Strength
+	# at 8, and Strength comes first: a Fighter.
 	var adventurers := Adventurers.new(EVERYONE)
-	# Defence 8 and Strength 4: a Fighter.
 	_add_wren(adventurers)
-	assert_eq(adventurers.title_stats("wren"), PackedStringArray(["defence", "strength"]))
+	assert_eq(adventurers.title("wren"), "Paladin")
+	adventurers.gear.stow("goblin_slayer_blade")
+	adventurers.gear.wear("wren", 0)
+	assert_eq(adventurers.title("wren"), "Fighter")
 
 
-func test_a_title_from_one_stat_is_behind_that_stat_alone_gear_included() -> void:
+func test_a_potential_is_the_class_of_the_highest_growth_and_gear_never_changes_it() -> void:
 	var adventurers := Adventurers.new(EVERYONE)
-	# Chapel plate's Defence +4 lifts Ilse's Defence over her Presence: Mind and Defence are no
-	# pair, so she is a Scholar by her Mind.
-	adventurers.gear.stow("chapel_plate")
-	adventurers.gear.wear("ilse", 0)
-	assert_eq(adventurers.title_stats("ilse"), PackedStringArray(["mind"]))
-
-
-func test_the_stats_behind_a_title_break_ties_toward_the_stat_shown_first() -> void:
-	var adventurers := Adventurers.new(EVERYONE)
-	var stats := {}
-	for stat: String in Adventurers.STATS:
-		stats[stat] = 3
-	# Spirit, Defence and Presence tie: Spirit and Defence come first, a Paladin's pair.
-	stats["spirit"] = 5
-	stats["defence"] = 5
-	stats["presence"] = 5
-	adventurers.add("wren", {"name": "Wren", "rank": "F"}, stats, stats)
-	assert_eq(adventurers.title_stats("wren"), PackedStringArray(["spirit", "defence"]))
-
-
-func test_the_stats_behind_a_title_of_any_totals_are_its_pair_or_its_one_stat_ties_going_first() -> void:
-	var even := {}
-	for stat: String in Adventurers.STATS:
-		even[stat] = 3
-	even["endurance"] = 9
-	even["luck"] = 7
-	# Endurance and Luck are no pair: a Wanderer by Endurance alone.
-	assert_eq(Adventurers.title_stats_of(even), PackedStringArray(["endurance"]))
-	even["perception"] = 9
-	# Perception before Endurance, tied: a Ranger's pair.
-	assert_eq(Adventurers.title_stats_of(even), PackedStringArray(["perception", "endurance"]))
-
-
-func test_changing_gear_can_change_a_title_and_back() -> void:
-	var adventurers := Adventurers.new(EVERYONE)
-	# Ilse's Mind 11 and Presence 6 make her an Envoy; Chapel plate's Defence +4 lifts her
-	# Defence of 5 over her Presence: Mind and Defence are no pair.
-	adventurers.gear.stow("chapel_plate")
-	adventurers.gear.wear("ilse", 0)
-	assert_eq(adventurers.title("ilse"), "Scholar")
-	assert_true(adventurers.gear.take_off("ilse", "armour"))
-	assert_eq(adventurers.title("ilse"), "Envoy")
+	assert_eq(adventurers.potential("bram"), "Fighter")
+	assert_eq(adventurers.potential("tobin"), "Rogue")
+	assert_eq(adventurers.potential("ilse"), "Mage")
+	assert_eq(adventurers.potential("maren"), "Cleric")
+	# Bram's class is Paladin but his Potential Fighter: the two are apart.
+	assert_eq(adventurers.title("bram"), "Paladin")
+	# Wren grows Strength and Defence alike: a tie goes to Strength, first.
+	_add_wren(adventurers)
+	assert_eq(adventurers.potential("wren"), "Fighter")
+	# A staff's Mind +3 changes nothing.
+	adventurers.gear.stow("moonherb_staff")
+	adventurers.gear.wear("bram", 0)
+	assert_eq(adventurers.potential("bram"), "Fighter")
 
 
 func test_wearing_a_stash_item_instead_of_the_worn_one_shows_what_it_gains_and_loses_and_nothing_it_keeps() -> void:
@@ -525,45 +517,30 @@ func test_the_maximum_health_a_swap_shows_follows_defence_as_wearing_it_does() -
 	assert_eq(adventurers.wear_change("tobin", "rangers_vest"), {"stats": {"agility": 1, "perception": -1, "endurance": 1}, "health": 0})
 
 
-func test_growth_leans_toward_what_worn_items_add_a_twentieth_a_point_up_to_nine_tenths() -> void:
+func test_growth_is_the_adventurers_own_whatever_they_wear() -> void:
 	var adventurers := Adventurers.new(EVERYONE)
 	_add_wren(adventurers)
 	adventurers.growth["wren"]["mind"] = 0.2
-	adventurers.growth["wren"]["agility"] = 0.85
-	adventurers.growth["wren"]["perception"] = 0.95
-	assert_almost_eq(adventurers.growth_chance("wren", "mind"), 0.2, 0.0001)
 	# Moonherb staff: Mind +3.
 	adventurers.gear.stow("moonherb_staff")
 	adventurers.gear.wear("wren", 0)
-	assert_almost_eq(adventurers.growth_chance("wren", "mind"), 0.35, 0.0001)
-	# Night cloak: Agility +3, but never past 0.9.
-	adventurers.gear.stow("night_cloak")
-	adventurers.gear.wear("wren", 0)
-	assert_almost_eq(adventurers.growth_chance("wren", "agility"), 0.9, 0.0001)
-	# Moss hood: Perception +2. A talent already past 0.9 stays as it is.
-	adventurers.gear.stow("moss_hood")
-	adventurers.gear.wear("wren", 0)
-	assert_almost_eq(adventurers.growth_chance("wren", "perception"), 0.95, 0.0001)
-	# What nothing worn adds grows by talent alone.
-	assert_almost_eq(adventurers.growth_chance("wren", "spirit"), 0.0, 0.0001)
+	assert_eq(adventurers.stat_total("wren", "mind"), WREN_STATS["mind"] + 3)
+	assert_almost_eq(adventurers.growth_chance("wren", "mind"), 0.2, 0.0001)
 
 
-func test_a_stat_with_no_talent_grows_only_while_an_item_adds_to_it() -> void:
+func test_the_same_level_ups_give_the_same_gains_with_or_without_a_plus_4_item() -> void:
 	var bare := Adventurers.new(EVERYONE)
 	var armed := Adventurers.new(EVERYONE)
 	for adventurers: Adventurers in [bare, armed]:
-		_add_wren(adventurers)
-		adventurers.gain_xp("wren", 1_000_000)
-	# A staff: a scout can grow into a mage.
-	armed.gear.stow("moonherb_staff")
-	armed.gear.wear("wren", 0)
+		adventurers.gain_xp("ilse", 1_000_000)
+	# Moonweave robe: Mind +4, Spirit +3, on Ilse, who grows Mind at 0.7.
+	armed.gear.stow("moonweave_robe")
+	armed.gear.wear("ilse", 0)
+	assert_eq(armed.stat_total("ilse", "mind") - bare.stat_total("ilse", "mind"), 3)
 	for level: int in 20:
-		bare.level_up("wren")
-		armed.level_up("wren")
-	assert_eq(bare.stats["wren"]["mind"], WREN_STATS["mind"])
-	assert_gt(armed.stats["wren"]["mind"], WREN_STATS["mind"])
-	# Other stats grow as they would anyway: Wren's Strength always grows.
-	assert_eq(armed.stats["wren"]["strength"], bare.stats["wren"]["strength"])
+		assert_eq(armed.level_up("ilse"), bare.level_up("ilse"), str(level))
+	assert_eq(armed.stats["ilse"], bare.stats["ilse"])
+	assert_gt(int(armed.stats["ilse"]["mind"]), int(Adventurers.STARTING_STATS["ilse"]["mind"]))
 
 
 func test_a_save_with_the_four_old_stats_loads_them_renamed_and_the_new_ones_filled_by_old_class() -> void:
@@ -622,7 +599,7 @@ func test_a_save_with_the_four_old_stats_loads_them_renamed_and_the_new_ones_fil
 		assert_eq(loaded.growth[adventurer].size(), 9, adventurer)
 		# Nothing reads a class any more: the stats say what they are.
 		assert_false(loaded.roster[adventurer].has("class"), adventurer)
-	assert_eq(loaded.title("recruit_0_9"), "Guard")
+	assert_eq(loaded.title("recruit_0_9"), "Paladin")
 	# Nothing else lost.
 	assert_eq(loaded.roster["tobin"], {"name": "Tobin", "rank": "E"})
 	assert_eq(loaded.roster["recruit_0_9"]["face_seed"], 42)

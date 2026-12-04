@@ -18,8 +18,8 @@ signal dismiss_pressed(adventurer: String)
 ## The player chose to move `adventurer` to `to`: a party's id, Parties.RESERVES or
 ## Parties.NEW_PARTY. Only a move Parties.move_refusal allows is asked for.
 signal party_pressed(adventurer: String, to: String)
-## The player set what `adventurer` is outfitted toward (Gear.toward): `title`, a key of
-## Adventurers.PAIR_TITLES or a value of Adventurers.STAT_TITLES, or "" for their own title.
+## The player set what `adventurer` is outfitted toward (Gear.toward): `title`, a value of
+## Adventurers.CLASSES, or "" for their Potential.
 signal toward_pressed(adventurer: String, title: String)
 ## The player pinned `adventurer`'s `slot`, a key of Gear.SLOTS, so Outfit leaves it alone (`on`
 ## true), or unpinned it.
@@ -142,6 +142,8 @@ var _press_at: Vector2 = Vector2.ZERO
 @onready var _name: Label = $Box/Scroll/Content/Card/Header/Row/Words/NameLine/Name
 @onready var _status: Label = $Box/Scroll/Content/Card/Header/Row/Words/NameLine/Status
 @onready var _details: Label = $Box/Scroll/Content/Card/Header/Row/Words/Details
+## "Potential: <class>", under the class.
+@onready var _potential: Label = $Box/Scroll/Content/Card/Header/Row/Words/Potential
 ## Progress toward the next promotion, and the tick once the level it needs is reached.
 @onready var _progress: HBoxContainer = $Box/Scroll/Content/Card/Header/Row/Words/Progress
 @onready var _progress_text: Label = $Box/Scroll/Content/Card/Header/Row/Words/Progress/Text
@@ -164,8 +166,8 @@ var _press_at: Vector2 = Vector2.ZERO
 ## "Party · <name>", or Reserve, and Change, which opens the party tray.
 @onready var _party_line: HBoxContainer = $Box/Scroll/Content/Card/Header/Row/Words/PartyLine
 @onready var _party_name: Label = $Box/Scroll/Content/Card/Header/Row/Words/PartyLine/Name
-## "Outfit toward · <title>", with "now <their title>" when that differs, and Change, which opens the
-## titles' tray.
+## "Outfit toward · <class>", with "now <their class>" when that differs, and Change, which opens the
+## classes' tray.
 @onready var _toward_line: HBoxContainer = $Box/Scroll/Content/Card/Header/Row/Words/TowardLine
 @onready var _toward_name: Label = $Box/Scroll/Content/Card/Header/Row/Words/TowardLine/Name
 @onready var _last_level_up: Label = $Box/Scroll/Content/Card/Stats/Rows/LastLevelUp
@@ -356,6 +358,7 @@ func show_adventurer(adventurer: String, dispatch: Dispatch, training_places: in
 	_status.text = dispatch.status(adventurer, now)
 	_status.theme_type_variation = Roster.status_look(dispatch, adventurer, now)
 	_details.text = Roster.details_line(adventurers, adventurer)
+	_potential.text = "Potential: " + adventurers.potential(adventurer)
 	var xp: int = adventurers.xp[adventurer]
 	var needed := adventurers.xp_needed(adventurer)
 	_xp.visible = true
@@ -395,8 +398,8 @@ func show_adventurer(adventurer: String, dispatch: Dispatch, training_places: in
 	_party_name.text = "Reserve" if party.is_empty() else party["name"]
 	_toward_line.visible = true
 	var title := adventurers.title(adventurer)
-	var toward: String = adventurers.gear.toward.get(adventurer, "")
-	_toward_name.text = "Own title" if toward.is_empty() else (toward if toward == title else "%s · now %s" % [toward, title])
+	var toward := Outfit.target_title(adventurers, adventurer)
+	_toward_name.text = toward if toward == title else "%s · now %s" % [toward, title]
 	_show_gear_choice()
 
 
@@ -414,6 +417,7 @@ func show_visitor(visitor: Dictionary, walk_in: bool, refusal: String, free_bed:
 	_status.text = "Walk-in" if walk_in else "Candidate"
 	_status.theme_type_variation = &"Secondary"
 	_details.text = "%s · rank %s · level %d" % [Recruits.title(visitor), who["rank"], visitor.get("level", 1)]
+	_potential.text = "Potential: " + Recruits.potential(visitor)
 	var most := Recruits.max_health(visitor)
 	var bar := _health.get_child(0) as ProgressBar
 	bar.max_value = most
@@ -433,9 +437,9 @@ func show_visitor(visitor: Dictionary, walk_in: bool, refusal: String, free_bed:
 	_accept.visible = walk_in and free_bed
 	_swap.visible = walk_in and not free_bed
 	var totals := Recruits.totals(visitor)
-	var title_stats := Adventurers.title_stats_of(totals)
+	var title_stat := Adventurers.top_stat(totals)
 	for stat: String in Adventurers.STATS:
-		_show_chip(stat, totals[stat], totals[stat] - visitor["stats"][stat], 0, stat in title_stats, false)
+		_show_chip(stat, totals[stat], totals[stat] - visitor["stats"][stat], 0, stat == title_stat, false)
 	var no_fits: Array[int] = []
 	no_fits.resize(Gear.SLOTS.size())
 	no_fits.fill(0)
@@ -461,10 +465,10 @@ func _show_gear_choice() -> void:
 	if health_change != 0:
 		health_text.text = "%d→%d" % [most, most + health_change]
 	health_text.theme_type_variation = _change_look(health_change, &"Meta")
-	var title_stats := adventurers.title_stats(_adventurer)
+	var title_stat := adventurers.title_stat(_adventurer)
 	for stat: String in Adventurers.STATS:
 		var points: int = change["stats"].get(stat, 0)
-		_show_chip(stat, adventurers.stat_total(_adventurer, stat), gear.bonus(_adventurer, stat), points, stat in title_stats, points > 0 or stat in _changed)
+		_show_chip(stat, adventurers.stat_total(_adventurer, stat), gear.bonus(_adventurer, stat), points, stat == title_stat, points > 0 or stat in _changed)
 	_show_notes()
 	var fits: Array[int] = []
 	for slot: String in Gear.SLOTS:
@@ -497,7 +501,7 @@ func _show_gear_choice() -> void:
 			_tray_shown = party_shown
 			_show_party_tray()
 	elif _tray_slot == TOWARD_TRAY:
-		var toward_shown := [_adventurer, TOWARD_TRAY, gear.toward.get(_adventurer, ""), adventurers.title(_adventurer)]
+		var toward_shown := [_adventurer, TOWARD_TRAY, Outfit.target_title(adventurers, _adventurer)]
 		if toward_shown != _tray_shown:
 			_tray_shown = toward_shown
 			_show_toward_tray()
@@ -518,7 +522,7 @@ func _draw_tick() -> void:
 
 # `stat`'s chip: its `total`, or "8→9" while a change of `points` is previewed, green for a gain and
 # red for a loss; what gear adds to it, `from_gear`, while nothing is previewed; bordered as behind
-# the title when `in_title`, and lit when `lit`.
+# the class when `in_title`, and lit when `lit`.
 func _show_chip(stat: String, total: int, from_gear: int, points: int, in_title: bool, lit: bool) -> void:
 	_values[stat].text = str(total) if points == 0 else "%d→%d" % [total, total + points]
 	_values[stat].theme_type_variation = _change_look(points, &"Numbers")
@@ -823,30 +827,24 @@ func _show_party_tray() -> void:
 	_add_party_row(Parties.NEW_PARTY, current, "+ New party", _caption("On their own"), null)
 
 
-# "OUTFIT TOWARD · <NAME>", then a row for their own title, naming it, and one per title, its stats
-# under it: the pair titles, then the stat titles. The one they are outfitted toward is bordered
-# gold; a tap anywhere on another sets it, the tray staying open.
+# "OUTFIT TOWARD · <NAME>", then a row per class, its stat under it, "· Potential" after their
+# Potential's. The one they are outfitted toward is bordered gold; a tap anywhere on another sets
+# it, their Potential's setting them back to it, the tray staying open.
 func _show_toward_tray() -> void:
 	for row: Node in _tray_list.get_children():
 		row.queue_free()
 	var adventurers := _dispatch.adventurers
 	_tray_title.text = "OUTFIT TOWARD · " + adventurers.roster[_adventurer]["name"].to_upper()
-	var current: String = adventurers.gear.toward.get(_adventurer, "")
-	var titles: Array[String] = [""]
-	titles.append_array(Adventurers.PAIR_TITLES.keys())
-	titles.append_array(Adventurers.STAT_TITLES.values())
-	for title: String in titles:
-		var under := "now " + adventurers.title(_adventurer)
-		if not title.is_empty():
-			var names := PackedStringArray()
-			for stat: String in Outfit.title_stats(title):
-				names.append(Adventurers.STATS[stat])
-			under = " · ".join(names)
+	var current := Outfit.target_title(adventurers, _adventurer)
+	var potential := adventurers.potential(_adventurer)
+	for stat: String in Adventurers.CLASSES:
+		var title: String = Adventurers.CLASSES[stat]
+		var under: String = Adventurers.STATS[stat] + (" · Potential" if title == potential else "")
 		var title_label := Label.new()
-		title_label.text = "Own title" if title.is_empty() else title
+		title_label.text = title
 		title_label.theme_type_variation = &"RowTitle"
 		var row := _tray_row_of(Control.new(), title_label, _caption(under), null, &"TrayRowPicked" if title == current else &"TrayRow")
-		_tray_list.add_child(row if title == current else _tappable(row, toward_pressed.emit.bind(_adventurer, title)))
+		_tray_list.add_child(row if title == current else _tappable(row, toward_pressed.emit.bind(_adventurer, "" if title == potential else title)))
 
 
 # A party tray row for `to` (a party's id, Parties.RESERVES or Parties.NEW_PARTY) titled `title`

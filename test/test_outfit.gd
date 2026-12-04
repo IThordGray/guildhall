@@ -2,8 +2,8 @@ extends GutTest
 
 const Fixtures := preload("res://test/fixtures.gd")
 
-## The starters' titles in their starter gear: Bram a Fighter, Ilse an Envoy, Tobin a Scout, Maren a
-## Mystic.
+## The starters' Potentials, which Outfit aims at by default: Bram a Fighter, Ilse a Mage, Tobin a
+## Rogue, Maren a Cleric. In their starter gear Bram is a Paladin and Tobin a Ranger.
 
 const EVERYONE: PackedStringArray = ["bram", "ilse", "tobin", "maren"]
 const SAVE_PATH: String = "user://test_outfit_save.cfg"
@@ -52,58 +52,70 @@ func _send(dispatch: Dispatch, members: PackedStringArray, quest: String, at: in
 	assert_true(dispatch.send(quest, party, roll_seed, at))
 
 
-func test_choosing_outfit_toward_is_the_own_title_by_default_a_pair_title_aims_at_two_stats_and_a_stat_title_at_one() -> void:
+func test_choosing_outfit_toward_is_the_potential_by_default_or_any_class_set() -> void:
 	var adventurers := _guild().adventurers
-	assert_eq(Outfit.target_title(adventurers, "tobin"), "Scout")
-	assert_eq(Outfit.title_stats("Scout"), PackedStringArray(["agility", "perception"]))
-	assert_eq(Outfit.title_stats("Mystic"), PackedStringArray(["mind", "spirit"]))
-	assert_eq(Outfit.title_stats("Rogue"), PackedStringArray(["agility"]))
-	adventurers.gear.toward["tobin"] = "Mystic"
-	assert_eq(Outfit.target_title(adventurers, "tobin"), "Mystic")
-	adventurers.gear.toward["tobin"] = "Herald"
-	assert_eq(Outfit.title_stats(Outfit.target_title(adventurers, "tobin")), PackedStringArray(["presence"]))
+	# Tobin's gear makes him a Ranger; his Potential is Rogue.
+	assert_eq(adventurers.title("tobin"), "Ranger")
+	assert_eq(Outfit.target_title(adventurers, "tobin"), "Rogue")
+	adventurers.gear.toward["tobin"] = "Mage"
+	assert_eq(Outfit.target_title(adventurers, "tobin"), "Mage")
+	adventurers.gear.toward["tobin"] = "Bard"
+	assert_eq(Outfit.target_title(adventurers, "tobin"), "Bard")
 
 
-func test_choosing_an_items_score_counts_its_bonus_in_the_target_stats_twice_and_its_others_once() -> void:
+func test_choosing_an_items_score_counts_its_bonus_in_the_class_stat_twice_and_its_others_once() -> void:
 	# Moonweave robe: Mind +4, Spirit +3. Goblin-slayer blade: Strength +4, Agility +2.
-	assert_eq(Outfit.score("moonweave_robe", Outfit.title_stats("Mystic")), 14)
-	assert_eq(Outfit.score("moonweave_robe", Outfit.title_stats("Scholar")), 11)
-	assert_eq(Outfit.score("moonweave_robe", Outfit.title_stats("Fighter")), 7)
-	assert_eq(Outfit.score("goblin_slayer_blade", Outfit.title_stats("Scout")), 8)
-	assert_eq(Outfit.score("goblin_slayer_blade", Outfit.title_stats("Duellist")), 12)
+	# A Mage's Mind, a Cleric's Spirit, a Fighter's Strength, a Rogue's Agility, a Bard's Presence.
+	assert_eq(Outfit.score("moonweave_robe", "mind"), 11)
+	assert_eq(Outfit.score("moonweave_robe", "spirit"), 10)
+	assert_eq(Outfit.score("moonweave_robe", "strength"), 7)
+	assert_eq(Outfit.score("goblin_slayer_blade", "agility"), 8)
+	assert_eq(Outfit.score("goblin_slayer_blade", "strength"), 10)
+	assert_eq(Outfit.score("goblin_slayer_blade", "presence"), 6)
 
 
-func test_choosing_a_scout_outfitted_toward_mystic_takes_the_mind_staff_over_the_higher_total_agility_blade() -> void:
-	# The staff adds 3 in all, Mind; the blade 6, Agility among them. Toward Mystic both score 6, and
-	# the tie goes to the staff, earlier in the stash; toward Scout, his own title, the blade scores 8.
+func test_choosing_a_rogue_outfitted_toward_mage_takes_the_mind_staff_over_the_higher_total_agility_blade() -> void:
+	# The staff adds 3 in all, Mind; the blade 6, Agility among them. Toward Mage both score 6, and
+	# the tie goes to the staff, earlier in the stash; toward Rogue, his Potential, the blade scores 8.
 	var own := _guild()
 	_stash(own, ["moonherb_staff", "goblin_slayer_blade"])
 	Outfit.outfit(own.adventurers, ["tobin"])
 	assert_eq(own.adventurers.gear.worn["tobin"]["weapon"], "goblin_slayer_blade")
-	var mystic := _guild()
-	_stash(mystic, ["moonherb_staff", "goblin_slayer_blade"])
-	mystic.adventurers.gear.toward["tobin"] = "Mystic"
-	Outfit.outfit(mystic.adventurers, ["tobin"])
-	assert_eq(mystic.adventurers.gear.worn["tobin"]["weapon"], "moonherb_staff")
-	assert_eq(mystic.adventurers.gear.stash, PackedStringArray(["hunting_bow", "goblin_slayer_blade"]))
+	var mage := _guild()
+	_stash(mage, ["moonherb_staff", "goblin_slayer_blade"])
+	mage.adventurers.gear.toward["tobin"] = "Mage"
+	Outfit.outfit(mage.adventurers, ["tobin"])
+	assert_eq(mage.adventurers.gear.worn["tobin"]["weapon"], "moonherb_staff")
+	assert_eq(mage.adventurers.gear.stash, PackedStringArray(["hunting_bow", "goblin_slayer_blade"]))
 
 
-func test_choosing_the_own_title_is_fixed_when_the_outfit_starts_though_the_gear_it_puts_on_changes_it() -> void:
-	# Ilse, an Envoy (Mind 10, Presence 6), takes the blade for her weapon (Envoy score 6 against her
-	# staff's 2), which makes her a Scholar (Strength 6 ties Presence and comes first). Still aimed at
-	# Envoy, she takes the pilgrim cloak (Presence +2: 4) over her amulet (Luck +2: 2); a Scholar
-	# would keep the amulet, both scoring 2.
+func test_choosing_by_default_aims_at_the_potential_not_the_class_gear_makes() -> void:
+	# Tobin, a Ranger by his gear, is outfitted toward his Potential, Rogue: the forest cloak (Agility
+	# +2: 4) beats his quiver (Perception +1: 1). Toward Ranger both would score 2 and he would keep
+	# the quiver.
 	var dispatch := _guild()
-	_stash(dispatch, ["goblin_slayer_blade", "pilgrim_cloak"])
-	Outfit.outfit(dispatch.adventurers, ["ilse"])
-	var worn: Dictionary = dispatch.adventurers.gear.worn["ilse"]
-	assert_eq(worn["weapon"], "goblin_slayer_blade")
-	assert_eq(worn["charm"], "pilgrim_cloak")
+	_stash(dispatch, ["forest_cloak"])
+	Outfit.outfit(dispatch.adventurers, ["tobin"])
+	assert_eq(dispatch.adventurers.gear.worn["tobin"]["charm"], "forest_cloak")
+	var ranger := _guild()
+	_stash(ranger, ["forest_cloak"])
+	ranger.adventurers.gear.toward["tobin"] = "Ranger"
+	Outfit.outfit(ranger.adventurers, ["tobin"])
+	assert_eq(ranger.adventurers.gear.worn["tobin"]["charm"], "quiver")
+
+
+func test_choosing_a_saved_title_that_is_no_class_now_loads_as_the_potential() -> void:
+	var old := ConfigFile.new()
+	old.set_value("gear", "worn", {"tobin": {"weapon": "hunting_bow"}, "ilse": {"weapon": "oak_staff"}})
+	old.set_value("gear", "toward", {"tobin": "Scout", "ilse": "Mage"})
+	assert_eq(old.save(SAVE_PATH), OK)
+	var loaded := Gear.load_or_start(SAVE_PATH)
+	assert_eq(loaded.toward, {"ilse": "Mage"} as Dictionary[String, String])
 
 
 func test_choosing_outfit_toward_and_pins_are_saved_and_an_old_save_has_own_titles_and_no_pins() -> void:
 	var gear := _guild().adventurers.gear
-	gear.toward["tobin"] = "Mystic"
+	gear.toward["tobin"] = "Mage"
 	gear.pin("tobin", "weapon", true)
 	gear.pin("bram", "charm", true)
 	gear.outfit_on_return = true
@@ -111,7 +123,7 @@ func test_choosing_outfit_toward_and_pins_are_saved_and_an_old_save_has_own_titl
 	gear.write(file)
 	assert_eq(file.save(SAVE_PATH), OK)
 	var loaded := Gear.load_or_start(SAVE_PATH)
-	assert_eq(loaded.toward, {"tobin": "Mystic"} as Dictionary[String, String])
+	assert_eq(loaded.toward, {"tobin": "Mage"} as Dictionary[String, String])
 	assert_true(loaded.pinned("tobin", "weapon"))
 	assert_true(loaded.pinned("bram", "charm"))
 	assert_false(loaded.pinned("tobin", "armour"))
@@ -131,20 +143,20 @@ func test_choosing_outfit_toward_and_pins_are_saved_and_an_old_save_has_own_titl
 func test_choosing_someone_who_leaves_the_guild_takes_their_outfit_toward_and_pins_with_them() -> void:
 	var dispatch := _guild()
 	var gear := dispatch.adventurers.gear
-	gear.toward["tobin"] = "Mystic"
+	gear.toward["tobin"] = "Mage"
 	gear.pin("tobin", "weapon", true)
-	gear.toward["bram"] = "Scout"
+	gear.toward["bram"] = "Rogue"
 	assert_true(dispatch.dismiss("tobin"))
 	assert_false(gear.toward.has("tobin"))
 	assert_false(gear.pinned("tobin", "weapon"))
-	assert_eq(gear.toward["bram"], "Scout")
+	assert_eq(gear.toward["bram"], "Rogue")
 
 
 func test_choosing_a_pinned_slot_keeps_its_item_through_an_outfit_and_unpinned_it_takes_the_best() -> void:
 	var dispatch := _guild()
 	var gear := dispatch.adventurers.gear
 	_stash(dispatch, ["moonherb_staff", "apprentice_robe"])
-	gear.toward["tobin"] = "Mystic"
+	gear.toward["tobin"] = "Mage"
 	gear.pin("tobin", "weapon", true)
 	Outfit.outfit(dispatch.adventurers, ["tobin"])
 	# The pinned bow stays; his hood (Perception +1: 1) still gives way to the robe (Mind +1: 2).
@@ -157,14 +169,15 @@ func test_choosing_a_pinned_slot_keeps_its_item_through_an_outfit_and_unpinned_i
 	assert_eq(gear.worn["tobin"]["weapon"], "moonherb_staff")
 
 
-# Bram, a Fighter, in the chapel shield (Fighter 5); Tobin, toward Mystic, in the goblin shield
-# (Fighter 6, Mystic 3); a second chapel shield in the stash (Fighter 5, Mystic 4).
+# Bram, toward Paladin, in the chapel shield (Paladin 5); Tobin, toward Cleric, in the goblin shield
+# (Paladin 6, Cleric 3); a second chapel shield in the stash (Paladin 5, Cleric 4).
 func _shields() -> Dispatch:
 	var dispatch := _guild()
 	var gear := dispatch.adventurers.gear
 	gear.worn["bram"]["off_hand"] = "chapel_shield"
 	gear.worn["tobin"]["off_hand"] = "goblin_shield"
-	gear.toward["tobin"] = "Mystic"
+	gear.toward["bram"] = "Paladin"
+	gear.toward["tobin"] = "Cleric"
 	_stash(dispatch, ["chapel_shield"])
 	return dispatch
 
@@ -212,13 +225,13 @@ func test_outfit_gives_the_same_result_every_time_for_the_same_state_and_its_pla
 func test_outfit_plan_lists_who_would_change_with_their_target_each_slots_old_and_new_and_the_stat_gains() -> void:
 	var dispatch := _guild()
 	_stash(dispatch, ["moonherb_staff", "apprentice_robe"])
-	dispatch.adventurers.gear.toward["tobin"] = "Mystic"
+	dispatch.adventurers.gear.toward["tobin"] = "Mage"
 	dispatch.adventurers.gear.pin("bram", "weapon", true)
-	# Ilse, an Envoy, takes the staff (6 against her oak staff's 2); Tobin, toward Mystic, the robe (2
+	# Ilse, a Mage, takes the staff (6 against her oak staff's 2); Tobin, toward Mage, the robe (2
 	# against his hood's 1). Bram, pinned, and Maren take nothing.
 	assert_eq(Outfit.plan(dispatch.adventurers, EVERYONE), [
-		{"adventurer": "ilse", "toward": "Envoy", "slots": {"weapon": ["oak_staff", "moonherb_staff"]}, "gains": {"mind": 2}},
-		{"adventurer": "tobin", "toward": "Mystic", "slots": {"armour": ["scouts_hood", "apprentice_robe"]}, "gains": {"perception": -1, "mind": 1}},
+		{"adventurer": "ilse", "toward": "Mage", "slots": {"weapon": ["oak_staff", "moonherb_staff"]}, "gains": {"mind": 2}},
+		{"adventurer": "tobin", "toward": "Mage", "slots": {"armour": ["scouts_hood", "apprentice_robe"]}, "gains": {"perception": -1, "mind": 1}},
 	] as Array[Dictionary])
 	# Nothing to change once done.
 	Outfit.outfit(dispatch.adventurers, EVERYONE)
@@ -228,7 +241,7 @@ func test_outfit_plan_lists_who_would_change_with_their_target_each_slots_old_an
 func test_outfit_leaves_no_slot_with_a_lower_score_than_before() -> void:
 	var dispatch := _shields()
 	var gear := dispatch.adventurers.gear
-	gear.toward["ilse"] = "Duellist"
+	gear.toward["ilse"] = "Fighter"
 	gear.toward["maren"] = "Ranger"
 	gear.pin("bram", "weapon", true)
 	_stash(dispatch, ["goblin_slayer_blade", "hunting_bow", "moss_hood", "chain_shirt", "moonweave_robe", "night_cloak", "belt", "pilgrim_cloak", "round_shield", "oak_staff", "chapel_plate", "rangers_vest"])
@@ -242,19 +255,19 @@ func test_outfit_leaves_no_slot_with_a_lower_score_than_before() -> void:
 	Outfit.outfit(dispatch.adventurers, EVERYONE)
 	var better := 0
 	for adventurer: String in EVERYONE:
-		var stats := Outfit.title_stats(titles[adventurer])
+		var stat: String = Adventurers.CLASSES.find_key(titles[adventurer])
 		for slot: String in Gear.SLOTS:
 			var was: String = before[adventurer].get(slot, "")
 			var now: String = gear.worn[adventurer].get(slot, "")
-			var was_score := 0 if was.is_empty() else Outfit.score(was, stats)
-			var now_score := 0 if now.is_empty() else Outfit.score(now, stats)
+			var was_score := 0 if was.is_empty() else Outfit.score(was, stat)
+			var now_score := 0 if now.is_empty() else Outfit.score(now, stat)
 			assert_gte(now_score, was_score, "%s %s" % [adventurer, slot])
 			if now_score > was_score:
 				better += 1
 			# Nothing left in the stash scores more than what they wear, but in a pinned slot.
 			if not gear.pinned(adventurer, slot):
 				for index: int in gear.fitting(slot):
-					assert_lte(Outfit.score(gear.stash[index], stats), now_score, "%s %s" % [adventurer, slot])
+					assert_lte(Outfit.score(gear.stash[index], stat), now_score, "%s %s" % [adventurer, slot])
 	assert_gt(better, 5)
 	# Every item is still somewhere.
 	var count := gear.stash.size()
@@ -271,7 +284,7 @@ func test_outfit_takes_in_everyone_who_can_change_gear_now() -> void:
 	Outfit.by_hand(dispatch)
 	var gear := dispatch.adventurers.gear
 	# Bram, out, never takes the blade (Fighter 10 against his sword's 2), though first in the roster;
-	# Ilse takes it (Envoy 6 against her staff's 2).
+	# Ilse takes it (Mage 6 against her staff's 2).
 	assert_eq(gear.worn["bram"]["weapon"], "short_sword")
 	assert_eq(gear.worn["ilse"]["weapon"], "goblin_slayer_blade")
 
@@ -280,7 +293,7 @@ func test_outfitting_by_hand_changes_nothing_in_the_save_beyond_what_is_worn_and
 	var dispatch := _guild()
 	_stash(dispatch, ["goblin_slayer_blade"])
 	var gear := dispatch.adventurers.gear
-	gear.toward["tobin"] = "Mystic"
+	gear.toward["tobin"] = "Mage"
 	gear.pin("bram", "charm", true)
 	var before := _gear_saved(gear)
 	Outfit.by_hand(dispatch)
@@ -337,8 +350,8 @@ func test_outfit_on_return_goes_in_the_order_parties_come_home_whatever_their_pa
 	var dispatch := _guild()
 	var gear := dispatch.adventurers.gear
 	gear.outfit_on_return = true
-	gear.toward["tobin"] = "Mystic"
-	gear.toward["ilse"] = "Mystic"
+	gear.toward["tobin"] = "Mage"
+	gear.toward["ilse"] = "Mage"
 	_send(dispatch, ["ilse", "maren"], "rats", 1_000)
 	_send(dispatch, ["bram", "tobin"], "well", 1_000)
 	assert_eq(dispatch.adventurers.parties.parties[0]["members"], PackedStringArray(["bram", "tobin"]))
@@ -358,7 +371,7 @@ func _saved(dispatch: Dispatch, board: Board) -> String:
 
 
 # Bram and Tobin on Safe and Ilse and Maren on Bold from 1_000, with Outfit on return on, Tobin
-# toward Mystic and Maren toward Scout, room for 40 more items and a fresh board of three slots.
+# toward Mage and Maren toward Rogue, room for 40 more items and a fresh board of three slots.
 func _outfitting_auto_parties() -> Array:
 	# The same party names each time.
 	seed(7)
@@ -372,8 +385,8 @@ func _outfitting_auto_parties() -> Array:
 	var gear := dispatch.adventurers.gear
 	gear.stash_cap = 40
 	gear.outfit_on_return = true
-	gear.toward["tobin"] = "Mystic"
-	gear.toward["maren"] = "Scout"
+	gear.toward["tobin"] = "Mage"
+	gear.toward["maren"] = "Rogue"
 	var board := Board.new()
 	board.reception_slots = 3
 	board.refill(dispatch, 1_000, PackedInt64Array())
@@ -401,7 +414,7 @@ func test_outfit_on_return_outfits_each_auto_party_at_the_end_of_the_averaged_pa
 		var dispatch := _guild()
 		var gear := dispatch.adventurers.gear
 		gear.outfit_on_return = on
-		gear.toward["tobin"] = "Mystic"
+		gear.toward["tobin"] = "Mage"
 		# So Bram, before Tobin in the roster, leaves the staff to him.
 		gear.pin("bram", "weapon", true)
 		var parties := dispatch.adventurers.parties
@@ -409,7 +422,7 @@ func test_outfit_on_return_outfits_each_auto_party_at_the_end_of_the_averaged_pa
 		assert_true(parties.move("maren", parties.party_of("ilse"), dispatch))
 		parties.set_order(parties.party_of("bram"), Parties.QUESTS)
 		parties.set_mode(parties.party_of("bram"), Parties.BOLD)
-		# A staff Tobin wants (Mystic 6 against his bow's 2) and a circlet Ilse would (Envoy 6 against her
+		# A staff Tobin wants (Mage 6 against his bow's 2) and a circlet Ilse would (Mage 4 against her
 		# hat's 2).
 		_stash(dispatch, ["moonherb_staff", "silver_circlet"])
 		var board := Board.new()
@@ -421,8 +434,9 @@ func test_outfit_on_return_outfits_each_auto_party_at_the_end_of_the_averaged_pa
 		if not on:
 			assert_eq(gear.worn["tobin"]["weapon"], "hunting_bow")
 			continue
-		var mystic := Outfit.title_stats("Mystic")
-		var weapon_score := Outfit.score(gear.worn["tobin"]["weapon"], mystic)
-		assert_gte(weapon_score, Outfit.score("moonherb_staff", mystic))
+		# A Mage's Mind.
+		var weapon_score := Outfit.score(gear.worn["tobin"]["weapon"], "mind")
+		assert_gte(weapon_score, Outfit.score("moonherb_staff", "mind"))
 		for index: int in gear.fitting("weapon"):
-			assert_lte(Outfit.score(gear.stash[index], mystic), weapon_score)
+			assert_lte(Outfit.score(gear.stash[index], "mind"), weapon_score)
+

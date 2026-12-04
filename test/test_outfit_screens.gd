@@ -1,7 +1,8 @@
 extends GutTest
 
 ## The Armory's Outfit, its preview and the Adventurer screen's Outfit toward and pins, as main.tscn
-## runs them. A new game has Bram, a Fighter in a short sword, and Tobin, a Scout in a hunting bow.
+## runs them. A new game has Bram, Potential Fighter, in a short sword, and Tobin, Potential Rogue, in a
+## hunting bow.
 
 const MainScript: GDScript = preload("res://main.gd")
 const SAVE_PATH: String = "user://test_outfit_screens_save.cfg"
@@ -134,7 +135,7 @@ func test_the_armory_shows_outfit_everyone_home_only_when_it_would_change_someth
 	var texts := _shown_texts(_preview())
 	for words: String in ["Bram", "toward Fighter", "WEAPON", "Short sword", "→", "Moonherb staff", "Strength −1", "Mind +3", "Cancel", "Outfit"]:
 		assert_has(texts, words)
-	# Tobin, whose bow scores 4 for a Scout against the staff's 3, would not change.
+	# Tobin, whose bow scores 3 for a Rogue, as the staff does, would not change.
 	assert_does_not_have(texts, "Tobin")
 	# Cancel goes back with nothing changed.
 	await _press(_preview().get_node("Box/Buttons/Cancel") as Button)
@@ -146,7 +147,9 @@ func test_the_armory_shows_outfit_everyone_home_only_when_it_would_change_someth
 func test_outfit_in_the_preview_applies_exactly_what_it_showed_with_no_confirm_card() -> void:
 	_new_game()
 	assert_true(_gear().stow("moonherb_staff"))
-	assert_true(_gear().stow("moss_hood"))
+	# Bram takes the staff; the jerkin's Agility +1 scores 2 for Tobin, a Rogue, over his hood's 1,
+	# and only 1 for Bram, a Fighter, as his cap does.
+	assert_true(_gear().stow("leather_jerkin"))
 	await _open_armory()
 	await _press(_armory().get_node("Box/Buttons/Outfit") as Button)
 	var shown: Array[Dictionary] = _preview().get("_shown")
@@ -238,24 +241,30 @@ func test_in_landscape_the_outfit_preview_is_a_centred_column_like_the_armory() 
 	assert_almost_eq(column.size.x, _armory().get_global_rect().size.x, 1.0)
 
 
-func test_the_adventurer_screen_shows_and_sets_outfit_toward_and_says_now_their_title_when_it_differs() -> void:
+func test_the_adventurer_screen_shows_and_sets_outfit_toward_and_says_now_their_class_when_it_differs() -> void:
 	var main := _new_game()
 	main.call("_open_adventurer", "tobin", main.get_node("Body/Roster"))
 	await wait_process_frames(2)
 	var toward := _adventurer().get_node("Box/Scroll/Content/Card/Header/Row/Words/TowardLine/Name") as Label
 	assert_true(toward.is_visible_in_tree())
-	assert_eq(toward.text, "Own title")
+	# Toward his Potential, Rogue, while his gear makes him a Ranger.
+	assert_eq(toward.text, "Rogue · now Ranger")
 	await _press(_adventurer().get_node("Box/Scroll/Content/Card/Header/Row/Words/TowardLine/Change") as Button)
-	assert_has(_shown_texts(_adventurer().get_node("Box/Scroll/Content/Tray")), "OUTFIT TOWARD · TOBIN")
-	await _press(_tray_row("Mystic"))
-	assert_eq(_gear().toward["tobin"], "Mystic")
-	assert_eq(Gear.load_or_start(SAVE_PATH).toward["tobin"], "Mystic")
-	assert_eq(toward.text, "Mystic · now Scout")
-	await _press(_tray_row("Scout"))
-	assert_eq(toward.text, "Scout")
-	await _press(_tray_row("Own title"))
+	var tray := _shown_texts(_adventurer().get_node("Box/Scroll/Content/Tray"))
+	assert_has(tray, "OUTFIT TOWARD · TOBIN")
+	for words: String in ["Fighter", "Rogue", "Ranger", "Mage", "Cleric", "Paladin", "Barbarian", "Bard", "Gambler", "Agility · Potential", "Mind"]:
+		assert_has(tray, words)
+	await _press(_tray_row("Mage"))
+	assert_eq(_gear().toward["tobin"], "Mage")
+	assert_eq(Gear.load_or_start(SAVE_PATH).toward["tobin"], "Mage")
+	assert_eq(toward.text, "Mage · now Ranger")
+	await _press(_tray_row("Ranger"))
+	assert_eq(toward.text, "Ranger")
+	# His Potential's row sets him back to it.
+	await _press(_tray_row("Rogue"))
 	assert_false(_gear().toward.has("tobin"))
-	assert_eq(toward.text, "Own title")
+	assert_eq(toward.text, "Rogue · now Ranger")
+
 
 
 func test_a_slot_is_pinned_from_its_tray_shows_a_pin_mark_and_unpins_the_same_way() -> void:

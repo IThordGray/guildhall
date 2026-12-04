@@ -27,22 +27,24 @@ const NAMES: PackedStringArray = [
 	"Hesper", "Hollis", "Idris", "Joss", "Kestrel", "Linnea", "Lorcan", "Mabon", "Nell", "Odile",
 	"Osric", "Perrin", "Quill", "Rowan", "Sigrun", "Talia", "Tamsin", "Ulric", "Vesna", "Yara",
 ]
-## What a candidate leans toward: the two stats of a title in Adventurers.PAIR_TITLES, and the
-## Standard weapon they arrive wearing for it. They join with LEANING_STAT in those two and
-## OTHER_STAT in the rest, each up to STAT_SPREAD either side, growing in them with LEANING_GROWTH
-## and OTHER_GROWTH.
+## What a candidate leans toward: a class of Adventurers.CLASSES, their Potential, and the Standard
+## weapon they arrive wearing for it, the closest there is. They join with LEANING_STAT in its stat,
+## SECOND_STAT in one other that is never Luck, and OTHER_STAT in the rest, each up to STAT_SPREAD
+## either side, growing in them with LEANING_GROWTH, SECOND_GROWTH and OTHER_GROWTH.
 const LEANING_WEAPONS: Dictionary[String, String] = {
-	"Fighter": "short_sword", "Scout": "hunting_bow", "Mystic": "oak_staff",
-	"Cleric": "bell_mace", "Ranger": "hunting_bow", "Envoy": "oak_staff",
-	"Paladin": "bell_mace", "Duellist": "short_sword", "Cartographer": "hunting_bow",
+	"Fighter": "short_sword", "Rogue": "hunting_bow", "Ranger": "hunting_bow",
+	"Mage": "oak_staff", "Cleric": "bell_mace", "Paladin": "bell_mace",
+	"Barbarian": "short_sword", "Bard": "oak_staff", "Gambler": "hunting_bow",
 }
-const LEANING_STAT: int = 6
+const LEANING_STAT: int = 7
+const SECOND_STAT: int = 5
 const OTHER_STAT: int = 3
 const LEANING_GROWTH: float = 0.6
-const OTHER_GROWTH: float = 0.25
+const SECOND_GROWTH: float = 0.4
+const OTHER_GROWTH: float = 0.28
 const STAT_SPREAD: int = 1
 ## The share of candidates who are late bloomers: each stat LATE_BLOOMER_STAT_LOSS below what it
-## would be, never under 1, but growth in the first stat of their leaning of LATE_BLOOMER_GROWTH.
+## would be, never under 1, but growth in the stat of their leaning of LATE_BLOOMER_GROWTH.
 const LATE_BLOOMER_CHANCE: float = 0.1
 const LATE_BLOOMER_STAT_LOSS: int = 2
 const LATE_BLOOMER_GROWTH: float = 0.95
@@ -189,22 +191,33 @@ static func candidate_for(slot: int, arrived_at: int, taken: PackedStringArray, 
 			names.append(name)
 	var leanings := LEANING_WEAPONS.keys()
 	var leaning: String = leanings[rng.randi_range(0, leanings.size() - 1)]
-	var leans: Array = Adventurers.PAIR_TITLES[leaning]
+	var leans: String = Adventurers.CLASSES.find_key(leaning)
 	var late_bloomer := rng.randf() < LATE_BLOOMER_CHANCE
-	var stats := {}
-	var growth := {}
+	var spreads := {}
 	for stat: String in Adventurers.STATS:
-		var points: int = (LEANING_STAT if stat in leans else OTHER_STAT) + rng.randi_range(-STAT_SPREAD, STAT_SPREAD)
-		stats[stat] = maxi(1, points - LATE_BLOOMER_STAT_LOSS) if late_bloomer else points
-		growth[stat] = LEANING_GROWTH if stat in leans else OTHER_GROWTH
-	if late_bloomer:
-		growth[leans[0]] = LATE_BLOOMER_GROWTH
+		spreads[stat] = rng.randi_range(-STAT_SPREAD, STAT_SPREAD)
 	var order := PackedStringArray(Adventurers.STATS.keys())
 	for i: int in range(order.size() - 1, 0, -1):
 		var j := rng.randi_range(0, i)
 		var swap := order[i]
 		order[i] = order[j]
 		order[j] = swap
+	# Their second stat is the first of the shuffled order that is neither their leaning nor Luck:
+	# random without a draw of its own, so every draw after it is as before.
+	var second := ""
+	for stat: String in order:
+		if stat != leans and stat != "luck":
+			second = stat
+			break
+	var stats := {}
+	var growth := {}
+	for stat: String in Adventurers.STATS:
+		var base := LEANING_STAT if stat == leans else (SECOND_STAT if stat == second else OTHER_STAT)
+		var points: int = base + spreads[stat]
+		stats[stat] = maxi(1, points - LATE_BLOOMER_STAT_LOSS) if late_bloomer else points
+		growth[stat] = LEANING_GROWTH if stat == leans else (SECOND_GROWTH if stat == second else OTHER_GROWTH)
+	if late_bloomer:
+		growth[leans] = LATE_BLOOMER_GROWTH
 	var name := names[rng.randi_range(0, names.size() - 1)]
 	# Drawn last, so everything else about a candidate is as it would be before the guild reached E.
 	var rank := RANK
@@ -241,9 +254,14 @@ static func _face_seed(slot: int, arrived_at: int) -> int:
 	return hash([slot, arrived_at, "face"])
 
 
-## `candidate`'s title, from their stats and what they wear, as Adventurers.title_of gives it.
+## `candidate`'s class, from their stats and what they wear, as Adventurers.title_of gives it.
 static func title(candidate: Dictionary) -> String:
 	return Adventurers.title_of(totals(candidate))
+
+
+## `candidate`'s Potential, from their growth, as Adventurers.potential gives an adventurer's.
+static func potential(candidate: Dictionary) -> String:
+	return Adventurers.title_of(candidate["growth"])
 
 
 ## `candidate`'s stats as they would count once in the guild, {stat: points}: their own plus what

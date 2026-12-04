@@ -12,23 +12,11 @@ const STATS: Dictionary[String, String] = {
 	"spirit": "Spirit", "defence": "Defence", "endurance": "Endurance", "presence": "Presence",
 	"luck": "Luck",
 }
-## An adventurer's title when their two highest stats, gear included, are one of these pairs, in
-## STATS order.
-const PAIR_TITLES: Dictionary[String, Array] = {
-	"Fighter": ["strength", "defence"],
-	"Scout": ["agility", "perception"],
-	"Mystic": ["mind", "spirit"],
-	"Cleric": ["spirit", "presence"],
-	"Ranger": ["perception", "endurance"],
-	"Envoy": ["mind", "presence"],
-	"Paladin": ["spirit", "defence"],
-	"Duellist": ["strength", "agility"],
-	"Cartographer": ["perception", "mind"],
-}
-## An adventurer's title by their highest stat when their two highest are no pair in PAIR_TITLES.
-const STAT_TITLES: Dictionary[String, String] = {
-	"strength": "Brawler", "agility": "Rogue", "perception": "Tracker", "mind": "Scholar",
-	"spirit": "Acolyte", "defence": "Guard", "endurance": "Wanderer", "presence": "Herald",
+## Each stat's class. An adventurer's class is their highest stat's, gear included (`title`), so gear
+## can make anyone any class; their Potential is their highest growth's (`potential`).
+const CLASSES: Dictionary[String, String] = {
+	"strength": "Fighter", "agility": "Rogue", "perception": "Ranger", "mind": "Mage",
+	"spirit": "Cleric", "defence": "Paladin", "endurance": "Barbarian", "presence": "Bard",
 	"luck": "Gambler",
 }
 ## The starters, in roster order: who each one is, as `roster` keeps it. A guild saved before guild
@@ -68,10 +56,6 @@ const OLD_CLASSES: Dictionary[String, Dictionary] = {
 	"Healer": {"weapon": "bell_mace", "stats": {"perception": 3, "spirit": 7, "endurance": 3, "presence": 3, "luck": 1}, "growth": {"perception": 0.2, "spirit": 0.65, "endurance": 0.3, "presence": 0.3, "luck": 0.1}},
 	"Shield bearer": {"weapon": "short_sword", "stats": {"perception": 3, "spirit": 3, "endurance": 6, "presence": 3, "luck": 1}, "growth": {"perception": 0.2, "spirit": 0.2, "endurance": 0.6, "presence": 0.2, "luck": 0.1}},
 }
-## A stat's growth chance rises by this for each point worn items add to it, up to
-## MOST_GEAR_GROWTH, so an adventurer grows toward what they wear.
-const GROWTH_PER_GEAR_POINT: float = 0.05
-const MOST_GEAR_GROWTH: float = 0.9
 ## XP to go from level L to L + 1 is XP_TO_NEXT[L - 1], a stand-in curve to tune. Past the table,
 ## each level needs the one before × 1.3, rounded to the nearest 10.
 const XP_TO_NEXT: PackedInt32Array = [10, 20, 40, 60, 100, 140, 200, 270, 350, 450]
@@ -89,8 +73,9 @@ const PROMOTIONS: Dictionary[String, Dictionary] = {"E": {"level": 3, "quests": 
 ## Who is in the guild, in roster order: each one's {"name", "rank"} and, for a recruit,
 ## "face_seed", their face's (Faces.seed_of). The save refers to an adventurer by their id here.
 var roster: Dictionary[String, Dictionary] = {}
-## Each adventurer's own growth per stat, their talent, never shown to the player: a level-up gives
-## a stat up to two points, each with this chance raised by gear (see `growth_chance`).
+## Each adventurer's own growth per stat, their talent, shown to the player only as their
+## Potential (`potential`): a level-up gives a stat up to two points, each with this chance. Gear
+## never changes it.
 var growth: Dictionary[String, Dictionary] = {}
 ## Each adventurer's own stats, without gear: see `stat_total` for what counts.
 var stats: Dictionary[String, Dictionary] = {}
@@ -184,30 +169,30 @@ func wear_change(adventurer: String, item: String) -> Dictionary:
 	return {"stats": change, "health": HEALTH_PER_DEFENCE * int(change.get("defence", 0))}
 
 
-## `adventurer`'s title, from their two highest stats, gear included: see `title_of`.
+## `adventurer`'s class, from their highest stat, gear included: see `title_of`.
 func title(adventurer: String) -> String:
 	return title_of(_totals(adventurer))
 
 
-## The stats behind `adventurer`'s title, gear included: both of the pair a pair title comes from,
-## highest first, or else only the highest. Ties go as in `title_of`.
-func title_stats(adventurer: String) -> PackedStringArray:
-	return title_stats_of(_totals(adventurer))
+## The stat behind `adventurer`'s class: their highest, gear included, a tie going as in `title_of`.
+func title_stat(adventurer: String) -> String:
+	return top_stat(_totals(adventurer))
 
 
-## The stats behind the title of someone with `totals`, {stat: points}: as `title_stats`.
-static func title_stats_of(totals: Dictionary) -> PackedStringArray:
-	var top := _top_two(totals)
-	return top if not _pair_title(top).is_empty() else PackedStringArray([top[0]])
+## The class of the highest of `values`, {stat: points or growth}: someone's class from their
+## stats, or their Potential from their growth. See `top_stat`.
+static func title_of(values: Dictionary) -> String:
+	return CLASSES[top_stat(values)]
 
 
-## The title of someone with `totals`, {stat: points}: their two highest stats' pair in
-## PAIR_TITLES, or else their highest stat's own in STAT_TITLES. A tie goes to the stat earlier in
-## STATS.
-static func title_of(totals: Dictionary) -> String:
-	var top := _top_two(totals)
-	var pair_title := _pair_title(top)
-	return pair_title if not pair_title.is_empty() else STAT_TITLES[top[0]]
+## The highest of `values`' stats, a tie going to the stat earlier in STATS.
+static func top_stat(values: Dictionary) -> String:
+	return _top_two(values)[0]
+
+
+## `adventurer`'s Potential: the class of their highest growth (`title_of`). Gear never changes it.
+func potential(adventurer: String) -> String:
+	return title_of(growth[adventurer])
 
 
 # `adventurer`'s stats as they count, {stat: points}.
@@ -231,20 +216,10 @@ static func _top_two(totals: Dictionary) -> PackedStringArray:
 	return PackedStringArray([top, second])
 
 
-# The PAIR_TITLES title `top_two` make, or "" when they are no pair.
-static func _pair_title(top_two: PackedStringArray) -> String:
-	for pair_title: String in PAIR_TITLES:
-		if top_two[0] in PAIR_TITLES[pair_title] and top_two[1] in PAIR_TITLES[pair_title]:
-			return pair_title
-	return ""
-
-
-## The chance each point of a level-up in `stat` comes to `adventurer`: their own growth, plus
-## GROWTH_PER_GEAR_POINT per point their worn items add to it, at most MOST_GEAR_GROWTH; gear never
-## lowers a talent already above that.
+## The chance each point of a level-up in `stat` comes to `adventurer`: their own growth alone,
+## whatever they wear.
 func growth_chance(adventurer: String, stat: String) -> float:
-	var talent := float(growth[adventurer][stat])
-	return maxf(talent, minf(MOST_GEAR_GROWTH, talent + GROWTH_PER_GEAR_POINT * gear.bonus(adventurer, stat)))
+	return float(growth[adventurer][stat])
 
 
 ## The XP a party gains in all from a quest whose success gives `full` (Dispatch.QUESTS "xp") that
@@ -313,7 +288,7 @@ func can_promote(adventurer: String, out_on_quest: bool) -> bool:
 
 
 ## The two stats a promotion of `adventurer` raises: their two highest, gear included, highest
-## first, a tie going as for their title, whether or not they make a pair title.
+## first, a tie going as for their class.
 func promotion_stats(adventurer: String) -> PackedStringArray:
 	return _top_two(_totals(adventurer))
 

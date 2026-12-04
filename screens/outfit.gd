@@ -2,7 +2,7 @@ class_name OutfitScreen
 extends Control
 
 ## What outfitting everyone home would change (Outfit.plan), opened from the Armory: each adventurer
-## who would change, the title they are outfitted toward, each slot's item now and after, and the
+## who would change, the class they are outfitted toward, each slot's item now and after, and the
 ## stats it moves. Outfit applies it with no confirm card: this screen is the confirmation.
 
 ## The player went back to the Armory without outfitting anyone.
@@ -38,7 +38,7 @@ func show_plan(plan: Array[Dictionary], adventurers: Adventurers) -> void:
 		_rows.add_child(_row(change, adventurers))
 
 
-# The row of one adventurer's `change` (as Outfit.plan has it): their face, name and the title they
+# The row of one adventurer's `change` (as Outfit.plan has it): their face, name and the class they
 # are outfitted toward, then a line per slot, "old → new", then what it moves in their stats.
 static func _row(change: Dictionary, adventurers: Adventurers) -> PanelContainer:
 	var adventurer: String = change["adventurer"]
