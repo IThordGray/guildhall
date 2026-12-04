@@ -16,7 +16,8 @@ it merges. Screens and wording live in the code.
   ends that part home and healed, and the board is drawn fresh from saved state. Level-ups apply
   inside that part as it goes, chunk by chunk, each party choosing again with its new stats and whenever a floor opens or is
   cleared, so
-  the averages keep tracking what watching would give.
+  the averages keep tracking what watching would give. Parties exploring together share the floors
+  they take, each holding every floor its rank allows for an equal share of the time, as they trade them in play.
   The last 3 hours then play out as watching.
 - Every timer and outcome is computed from saved state and timestamps, never accumulated frame by
   frame, so a server could recompute it later.
